@@ -86,13 +86,6 @@ export default async function SongPage({ params }: Params) {
         {song.annee ? ` · ${song.annee}` : ''}
       </p>
 
-      <a
-        href={`/?c=${song.id}`}
-        className="inline-block mt-4 px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium"
-      >
-        Aprì in l&apos;appiicazioni
-      </a>
-
       {hasLyrics(song) ? (
         <div className="lyrics-text mt-6">{song.paroles}</div>
       ) : song.instrumentale ? (
