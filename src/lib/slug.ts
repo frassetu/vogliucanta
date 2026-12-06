@@ -1,4 +1,4 @@
-// Adresse lisible d'une chanson : /chanson/123-titre-artiste
+// Adresse lisible d'une chanson : /canzona/123-titre-artiste
 // Seul le numéro au début compte pour retrouver la chanson ; le reste sert à Google et aux humains.
 export function slugify(str: string | null | undefined): string {
   return (str || '')
