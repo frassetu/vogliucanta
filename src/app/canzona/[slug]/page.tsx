@@ -95,6 +95,8 @@ export default async function SongPage({ params }: Params) {
 
       {hasLyrics(song) ? (
         <div className="lyrics-text mt-6">{song.paroles}</div>
+      ) : song.instrumentale ? (
+        <p className="mt-8 text-text font-display font-semibold text-lg">Instrumentali</p>
       ) : (
         <p className="mt-8 text-muted">Paroddi micca dispunibili per sta canzona.</p>
       )}
