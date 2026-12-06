@@ -97,7 +97,7 @@ export default async function SongPage({ params }: Params) {
       {related.length > 0 && (
         <section className="mt-10">
           <h2 className="font-display font-bold text-lg mb-3">
-            {song.album ? `Altre canzone di l'album « ${song.album} »` : `Altre canzone di ${song.artiste}`}
+            {song.album ? `Altri canzoni di u dischettu « ${song.album} »` : `Altri canzoni di ${song.artiste}`}
           </h2>
           <ul className="space-y-1.5">
             {related.map(r => (
