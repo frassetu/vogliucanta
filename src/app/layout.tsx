@@ -6,11 +6,11 @@ import { Analytics } from '@vercel/analytics/react'
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Vogliu Cantà ! – Paroddi di Canzoni Corsi',
-  description: 'Paroles de chansons corses (paroddi di canzoni corsi) : I Muvrini, A Filetta, Chjami Aghjalesi, Canta U Populu Corsu… Cherchez par titre, artiste ou album.',
+  description: 'Paroddi di canzoni corsi : Canta u populu corsu, Surghjenti, I chjami aghjalesi, L’arcusgi… Circheti pà titulu, artistu o dischettu',
   alternates: { canonical: '/' },
   openGraph: {
     title: 'Vogliu Cantà ! – Paroddi di Canzoni Corsi',
-    description: 'Paroles de chansons corses : cherchez par titre, artiste ou album.',
+    description: 'Paroddi di canzoni corsi : Circheti pà titulu, artistu o dischettu',
     url: '/',
     siteName: 'Vogliu Cantà !',
     locale: 'fr_FR',

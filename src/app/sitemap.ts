@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (error || !data || data.length === 0) break
     for (const s of data) {
       urls.push({
-        url: `${SITE_URL}/chanson/${songSlug(s)}`,
+        url: `${SITE_URL}/canzona/${songSlug(s)}`,
         lastModified: s.paroles_updated_at || s.created_at ? new Date(s.paroles_updated_at || s.created_at) : undefined,
         changeFrequency: 'monthly',
         priority: 0.6,
