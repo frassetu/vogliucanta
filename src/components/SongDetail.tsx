@@ -9,6 +9,7 @@ import SongFlags from './SongFlags'
 import { Song, trackView } from '@/lib/supabase'
 import { findHighlightRanges } from '@/lib/format'
 import { invalidateSongs } from '@/lib/songs'
+import { songSlug } from '@/lib/slug'
 
 
 interface Props {
@@ -133,14 +134,14 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
     localStorage.setItem('lyrics_font_size', size.toString())
   }
 
-  // Spartà : partage natif du téléphone (WhatsApp, SMS…) avec un lien qui ouvre
-  // directement cette chanson ; sur ordinateur, le lien est copié.
+  // Spartà : partage natif du téléphone (WhatsApp, SMS…) ; sur ordinateur, le lien est copié.
+  // On ne partage QUE le lien (pas de titre ni de texte), pour que « Copier » donne juste l'adresse.
+  // C'est la page publique /canzona/... : aperçu soigné (titre, description) et référencée par Google.
   const handleShare = async () => {
-    const url = `${window.location.origin}/?c=${song.id}`
-    const title = `${song.titre} – ${song.artiste}`
+    const url = `${window.location.origin}/canzona/${songSlug(song)}`
     try {
       if (navigator.share) {
-        await navigator.share({ title, text: `${title} · Vogliu Cantà`, url })
+        await navigator.share({ url })
         return
       }
     } catch (e) {
