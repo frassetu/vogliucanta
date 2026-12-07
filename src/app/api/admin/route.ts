@@ -40,7 +40,22 @@ export async function GET(req: NextRequest) {
   if (action === 'missing-lyrics') {
     const { data } = await supabase.from('chansons').select('id,artiste,album,titre,numero,annee,paroles').or('paroles.is.null,paroles.eq.').eq('instrumentale', false)
     if (!data) return NextResponse.json([])
-    return NextResponse.json(data)
+    // Année de chaque album (prise sur n'importe quelle chanson de l'album, avec ou sans paroles), comme dans l'onglet Artisti.
+    const albumYear = new Map<string, number>()
+    let from = 0
+    while (true) {
+      const { data: rows } = await supabase.from('chansons').select('artiste,album,annee')
+        .not('annee', 'is', null).not('album', 'is', null).range(from, from + 999)
+      if (!rows || rows.length === 0) break
+      for (const r of rows as any[]) {
+        const key = `${r.artiste}||${r.album}`
+        const prev = albumYear.get(key)
+        if (prev === undefined || r.annee < prev) albumYear.set(key, r.annee)
+      }
+      if (rows.length < 1000) break
+      from += 1000
+    }
+    return NextResponse.json(data.map((s: any) => ({ ...s, album_annee: s.album ? (albumYear.get(`${s.artiste}||${s.album}`) ?? null) : null })))
   }
 
   if (action === 'export') {
