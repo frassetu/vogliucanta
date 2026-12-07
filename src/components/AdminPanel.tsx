@@ -21,6 +21,7 @@ type AdminTab = 'stats' | 'missing' | 'browse' | 'add' | 'import'
 type MissingView = 'artists' | 'albums' | 'songs'
 
 interface MissingSong {
+  album_annee?: number | null
   id: number
   artiste: string
   album: string | null
@@ -740,15 +741,21 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
 
                 {missingView === 'albums' && missingSelectedArtist && (() => {
                   const artistSongs = missingSongs.filter(s => s.artiste === missingSelectedArtist)
-                  const albumMap = new Map<string, number>()
+                  const albumMap = new Map<string, { count: number; annee: number | null }>()
                   for (const s of artistSongs) {
                     const key = s.album || ''
-                    albumMap.set(key, (albumMap.get(key) || 0) + 1)
+                    const cur = albumMap.get(key) || { count: 0, annee: null }
+                    cur.count += 1
+                    const y = s.album_annee ?? s.annee ?? null
+                    if (y && (cur.annee === null || y < cur.annee)) cur.annee = y
+                    albumMap.set(key, cur)
                   }
-                  const albums = Array.from(albumMap.entries()).sort(([a], [b]) => a.localeCompare(b))
+                  // Même tri que dans Artisti : par année, puis par nom
+                  const albums = Array.from(albumMap.entries())
+                    .sort(([a, A], [b, B]) => (A.annee || 9999) - (B.annee || 9999) || a.localeCompare(b))
                   return (
                     <div className="space-y-2 pb-32">
-                      {albums.map(([album, count]) => (
+                      {albums.map(([album, { count, annee }]) => (
                         <button key={album}
                           onClick={() => { setMissingSelectedAlbum(album || null); setMissingView('songs') }}
                           className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left">
@@ -756,7 +763,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                             <Music2 className="w-5 h-5 text-muted" />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-text font-medium text-sm truncate">{album || 'Senza dischettu'}</p>
+                            <p className="text-text font-medium text-sm truncate">{annee ? `${annee} - ${album || 'Senza dischettu'}` : (album || 'Senza dischettu')}</p>
                             <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'} senza paroddi</p>
                           </div>
                           <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
