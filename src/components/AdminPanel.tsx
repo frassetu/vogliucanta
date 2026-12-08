@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3 } from 'lucide-react'
+import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
 import { sanitizeSearch, normalize } from '@/lib/format'
 import { invalidateSongs } from '@/lib/songs'
@@ -595,7 +595,6 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     { id: 'browse', label: 'Canzoni', icon: <Pencil className="w-4 h-4" /> },
     { id: 'import', label: 'Impurtà', icon: <Upload className="w-4 h-4" /> },
   ]
-  const tabTitle = tab === 'stats' ? 'Statistichi' : tab === 'browse' ? 'Canzoni' : tab === 'import' ? 'Impurtà' : (editSong ? 'Scambià' : 'Aghjunghja')
 
   return (
     <div className="min-h-screen bg-bg flex flex-col max-w-lg mx-auto">
@@ -618,6 +617,11 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                 {m.label}
               </button>
             ))}
+            <button onClick={() => { setMenuOpen(false); onClose() }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left text-text hover:bg-border transition-colors">
+              <Info className="w-4 h-4" />
+              À prupositu
+            </button>
             <div className="my-1 border-t border-border" />
             <button onClick={() => { setMenuOpen(false); handleLogout() }}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left text-red-400 hover:bg-border transition-colors">
@@ -627,14 +631,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
           </div>
         </>
       )}
-      <div className="flex items-center gap-3 px-4 pt-[68px] pb-3 border-b border-border">
-        <button onClick={onClose} className="w-8 h-8 rounded-xl bg-card flex items-center justify-center">
-          <X className="w-4 h-4 text-text" />
-        </button>
-        <h1 className="font-display font-bold text-lg text-text">{tabTitle}</h1>
-      </div>
-
-      <div className="flex-1 overflow-auto px-4 py-4">
+      <div className="flex-1 overflow-auto px-4 pb-4 pt-[76px]">
 
         {tab === 'stats' && (() => {
           const missingCount = Math.max(0, stats.total - stats.withLyrics - stats.instrumental)
@@ -855,6 +852,11 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                   <span className="opacity-75">{f.n}</span>
                 </button>
               ))}
+              {/* « + » : pas un filtre, ouvre la page pour ajouter des chansons */}
+              <button onClick={() => goToTab('add')} aria-label="Aghjunghja"
+                className="h-8 w-8 rounded-full border border-dashed border-accent text-accent flex items-center justify-center flex-shrink-0">
+                <Plus className="w-4 h-4" />
+              </button>
             </div>
 
             <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-card border border-border mb-3">
