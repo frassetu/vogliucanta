@@ -633,13 +633,15 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
       <div className="flex-1 overflow-auto px-4 pb-4 pt-[76px]">
 
         {tab === 'stats' && (() => {
-          const missingCount = Math.max(0, stats.total - stats.withLyrics - stats.instrumental)
+          // Une instrumentale est « complète » : complétées + manquantes = total
+          const doneCount = stats.withLyrics + stats.instrumental
+          const missingCount = Math.max(0, stats.total - doneCount)
           const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : 0)
           const cards: { label: string; value: number; pct?: number; note?: string; color: string }[] = [
             { label: 'Canzoni in tuttu', value: stats.total, color: 'bg-accent' },
-            { label: 'Cù paroddi', value: stats.withLyrics, pct: pct(stats.withLyrics, stats.total), color: 'bg-green-500' },
-            { label: 'Paroddi mancanti', value: missingCount, pct: pct(missingCount, stats.total), color: 'bg-red-400' },
-            { label: 'Paroddi verificati', value: stats.verified, pct: pct(stats.verified, stats.withLyrics), note: 'di i canzoni cù paroddi', color: 'bg-sky-500' },
+            { label: 'Cù paroddi', value: doneCount, pct: pct(doneCount, stats.total), note: stats.instrumental > 0 ? `cumpresi ${stats.instrumental} instrumentali` : undefined, color: 'bg-green-500' },
+            { label: 'Paroddi mancanti', value: missingCount, pct: Math.round((100 - pct(doneCount, stats.total)) * 10) / 10, color: 'bg-red-400' },
+            { label: 'Paroddi verificati', value: stats.verified, pct: pct(stats.verified, stats.withLyrics), note: 'di i canzoni cù paroddi (senza l\'instrumentali)', color: 'bg-sky-500' },
           ]
           return (
             <div className="space-y-3 pb-32">
