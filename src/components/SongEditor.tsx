@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Loader } from 'lucide-react'
 import SongFlags from './SongFlags'
 import { normalize } from '@/lib/format'
@@ -31,6 +31,27 @@ interface Props {
 // barre d'actions toujours visible, champs compacts, la zone des paroles occupe tout l'espace restant.
 export default function SongEditor({ form, onChange, onCancel, onSave, saving, error, catalog = [] }: Props) {
   const [focus, setFocus] = useState<'artiste' | 'album' | null>(null)
+  // true pendant la saisie des paroles : on replie les champs pour laisser toute la place au texte
+  const [writing, setWriting] = useState(false)
+  // Zone réellement visible (au-dessus du clavier). Sur iPhone, le clavier ne réduit pas la page :
+  // on cale donc l'éditeur sur le « visual viewport » pour que le texte ne passe jamais derrière.
+  const [vp, setVp] = useState<{ h: number; top: number } | null>(null)
+
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden' // la page derrière ne défile pas
+    const vv = window.visualViewport
+    const update = () => { if (vv) setVp({ h: vv.height, top: vv.offsetTop }) }
+    update()
+    vv?.addEventListener('resize', update)
+    vv?.addEventListener('scroll', update)
+    return () => {
+      document.body.style.overflow = prev
+      vv?.removeEventListener('resize', update)
+      vv?.removeEventListener('scroll', update)
+    }
+  }, [])
+
   const closeSoon = () => setTimeout(() => setFocus(null), 150)
 
   const artistNames = useMemo(() => Array.from(new Set(catalog.map(c => c.artiste))).sort((a, b) => a.localeCompare(b)), [catalog])
@@ -66,7 +87,9 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
 
   const input = 'w-full px-3 py-2 rounded-lg bg-card border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent'
   return (
-    <div className="fixed inset-0 bg-bg z-[70] flex flex-col">
+    <div
+      className="fixed inset-x-0 top-0 bottom-0 bg-bg z-[70] flex flex-col"
+      style={vp ? { top: vp.top, height: vp.h, bottom: 'auto' } : undefined}>
       <div className="w-full max-w-lg mx-auto flex-1 flex flex-col min-h-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-border flex-shrink-0">
           <button onClick={onCancel} className="text-muted text-sm py-1">Annullà</button>
@@ -81,7 +104,15 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
         </div>
         <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 py-3">
           {error && <p className="text-red-400 text-sm">{error}</p>}
-          <div className="grid grid-cols-2 gap-2">
+          {writing && !form.instrumentale && (
+            <button
+              onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
+              className="w-full text-left px-3 py-2 rounded-lg bg-card border border-border text-sm flex items-center justify-between gap-3">
+              <span className="truncate text-text">{form.titre || 'Senza titulu'}<span className="text-muted"> · {form.artiste || 'Senza artistu'}</span></span>
+              <span className="text-accent text-xs flex-shrink-0">Scambià i campi</span>
+            </button>
+          )}
+          <div className={writing && !form.instrumentale ? 'hidden' : 'grid grid-cols-2 gap-2'}>
             <div className="min-w-0 relative">
               <label className="text-text-muted text-[11px] mb-0.5 block">Artistu *</label>
               <input value={form.artiste} onChange={e => { onChange({ artiste: e.target.value }); setFocus('artiste') }}
@@ -101,7 +132,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
               <input value={form.titre} onChange={e => onChange({ titre: e.target.value })} placeholder="Titulu" className={input} />
             </div>
           </div>
-          <div className="grid grid-cols-[1fr_5rem_3.5rem] gap-2">
+          <div className={writing && !form.instrumentale ? 'hidden' : 'grid grid-cols-[1fr_5rem_3.5rem] gap-2'}>
             <div className="min-w-0 relative">
               <label className="text-text-muted text-[11px] mb-0.5 block">Dischettu</label>
               <input value={form.album} onChange={e => { onChange({ album: e.target.value }); setFocus('album') }}
@@ -125,17 +156,21 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
               <input value={form.numero} inputMode="numeric" onChange={e => onChange({ numero: e.target.value })} placeholder="1" className={`${input} !px-2`} />
             </div>
           </div>
-          <SongFlags
-            instrumentale={form.instrumentale}
-            verifiee={form.verifiee}
-            onChange={(v) => onChange(v)}
-          />
+          <div className={writing && !form.instrumentale ? 'hidden' : ''}>
+            <SongFlags
+              instrumentale={form.instrumentale}
+              verifiee={form.verifiee}
+              onChange={(v) => onChange(v)}
+            />
+          </div>
           {!form.instrumentale && (
             <textarea
               value={form.paroles}
               onChange={e => onChange({ paroles: e.target.value })}
+              onFocus={() => setWriting(true)}
+              onBlur={() => setWriting(false)}
               placeholder="Paroddi"
-              className="flex-1 min-h-[40vh] w-full px-3 py-2 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none"
+              className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"
             />
           )}
         </div>
