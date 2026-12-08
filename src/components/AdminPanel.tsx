@@ -17,24 +17,13 @@ interface Props {
   onClose: () => void
 }
 
-type AdminTab = 'stats' | 'missing' | 'browse' | 'add' | 'import'
-type MissingView = 'artists' | 'albums' | 'songs'
+type AdminTab = 'stats' | 'browse' | 'add' | 'import'
+type ArtView = 'artists' | 'albums' | 'songs'
+type SongFilter = 'all' | 'miss' | 'ins' | 'todo'
 
-interface MissingSong {
-  album_annee?: number | null
-  id: number
-  artiste: string
-  album: string | null
-  titre: string
-  numero: number | null
-  annee: number | null
-  paroles: string | null
-}
 // Alphabet corse : on exclut J, K, W, X, Y (même index que l'onglet Artisti)
 const CORSU_ALPHABET = 'ABCDEFGHILMNOPQRSTUVZ'.split('')
 
-interface MissingArtist { name: string; count: number; albums: string[] }
-interface MissingAlbum { name: string; count: number }
 
 type ImportStatus =
   | { state: 'idle' }
@@ -42,19 +31,27 @@ type ImportStatus =
   | { state: 'done'; total_in_file: number; inserted: number; errors: string[] }
   | { state: 'error'; message: string }
 
+const hasLyr = (s: Song) => !!(s.paroles && s.paroles.trim())
+// Filtres de la page Canzoni : sans paroles (hors instrumentales), instrumentales, paroles à vérifier
+const matchFilter = (s: Song, f: SongFilter) =>
+  f === 'all' ||
+  (f === 'miss' && !s.instrumentale && !hasLyr(s)) ||
+  (f === 'ins' && !!s.instrumentale) ||
+  (f === 'todo' && !s.instrumentale && hasLyr(s) && !s.verifiee)
+
 const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', instrumentale: false, verifiee: false }
 
 export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Props) {
   const [tab, setTab] = useState<AdminTab>('add')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bulkRows, setBulkRows] = useState('5')
-  const [missingView, setMissingView] = useState<MissingView>('artists')
-  const missingLetterRefs = useRef<Record<string, HTMLDivElement | null>>({})
-  const [missingSongs, setMissingSongs] = useState<MissingSong[]>([])
-  const [missingArtists, setMissingArtists] = useState<MissingArtist[]>([])
-  const [missingSelectedArtist, setMissingSelectedArtist] = useState<string | null>(null)
-  const [missingSelectedAlbum, setMissingSelectedAlbum] = useState<string | null>(null)
-  const [loadingMissing, setLoadingMissing] = useState(false)
+  const [filter, setFilter] = useState<SongFilter>('all')
+  const [byArtist, setByArtist] = useState(false)
+  const [rowLimit, setRowLimit] = useState(100)
+  const [artView, setArtView] = useState<ArtView>('artists')
+  const letterRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const [artSelArtist, setArtSelArtist] = useState<string | null>(null)
+  const [artSelAlbum, setArtSelAlbum] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
@@ -90,31 +87,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [forceSyncError, setForceSyncError] = useState('')
 
   useEffect(() => {
-    if (isAdmin) { loadSongs(); loadStats(); loadMissing(); getAllSongs().then(setAllSongsCache) }
+    if (isAdmin) { loadSongs(); loadStats(); getAllSongs().then(setAllSongsCache) }
   }, [isAdmin])
-
-  const loadMissing = async () => {
-    setLoadingMissing(true)
-    const res = await fetch('/api/admin?action=missing-lyrics')
-    if (res.ok) {
-      const data: MissingSong[] = await res.json()
-      setMissingSongs(data)
-      const map = new Map<string, { count: number; albums: Set<string> }>()
-      for (const s of data) {
-        if (!map.has(s.artiste)) map.set(s.artiste, { count: 0, albums: new Set() })
-        const entry = map.get(s.artiste)!
-        entry.count++
-        if (s.album) entry.albums.add(s.album)
-      }
-      const list: MissingArtist[] = Array.from(map.entries()).map(([name, v]) => ({
-        name,
-        count: v.count,
-        albums: Array.from(v.albums).sort(),
-      })).sort((a, b) => a.name.localeCompare(b.name))
-      setMissingArtists(list)
-    }
-    setLoadingMissing(false)
-  }
 
   const loadSongs = async (q?: string) => {
     setLoading(true)
@@ -154,11 +128,62 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     () => songs.map(s => ({ s, hay: normalize(`${s.artiste} ${s.titre} ${s.album || ''}`) })),
     [songs]
   )
-  const visibleSongs = useMemo(() => {
+  const counts = useMemo(() => ({
+    all: songs.length,
+    miss: songs.filter(s => matchFilter(s, 'miss')).length,
+    ins: songs.filter(s => matchFilter(s, 'ins')).length,
+    todo: songs.filter(s => matchFilter(s, 'todo')).length,
+  }), [songs])
+  // Année d'un album = la plus petite année trouvée sur ses chansons (même ordre que dans Artisti).
+  const albumYears = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const s of songs) {
+      if (s.annee && s.album) {
+        const k = `${s.artiste}||${s.album}`
+        const p = m.get(k)
+        if (p === undefined || s.annee < p) m.set(k, s.annee)
+      }
+    }
+    return m
+  }, [songs])
+  // Chansons qui passent le filtre actif ET la recherche
+  const pool = useMemo(() => {
     const tokens = normalize(search).split(/\s+/).filter(Boolean)
-    if (tokens.length === 0) return []
-    return songIndex.filter(({ hay }) => tokens.every(t => hay.includes(t))).map(({ s }) => s)
-  }, [songIndex, search])
+    return songIndex.filter(({ s, hay }) => matchFilter(s, filter) && tokens.every(t => hay.includes(t))).map(({ s }) => s)
+  }, [songIndex, search, filter])
+  // Vue « liste » : rien tant qu'on n'a ni recherche ni filtre (évite d'afficher des milliers de lignes)
+  const visibleSongs = (search.trim() || filter !== 'all') ? pool : []
+  const albumSongs = (byArtist && artView === 'songs' && artSelArtist)
+    ? pool.filter(s => s.artiste === artSelArtist && (s.album || '') === (artSelAlbum || '')).sort((a, b) => (a.numero || 999) - (b.numero || 999))
+    : []
+  const selectableSongs = !byArtist ? visibleSongs : albumSongs
+
+  const renderSongRow = (song: Song) => (
+    <div key={song.id} className="flex items-center gap-3 p-3 rounded-xl bg-card">
+      <button onClick={() => toggleSelect(song.id)} className="flex-shrink-0">
+        <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.has(song.id) ? 'bg-accent border-accent' : 'border-border'}`}>
+          {selectedIds.has(song.id) && <span className="text-white text-[10px]">✓</span>}
+        </div>
+      </button>
+      <div className="flex-1 min-w-0">
+        <p className="text-text text-sm font-medium flex items-center gap-1.5 min-w-0">
+          <span className="truncate">{song.titre}</span>
+          {song.instrumentale && <InstrumentalMark />}
+          {song.verifiee && !song.instrumentale && <VerifiedBadge className="w-4 h-4" />}
+          {matchFilter(song, 'miss') && <span className="text-xs flex-shrink-0" role="img" aria-label="Senza paroddi">❌</span>}
+        </p>
+        <p className="text-muted text-xs truncate">
+          {song.artiste}{song.album ? ` · ${song.annee ? `${song.annee} - ` : ''}${song.album}` : (song.annee ? ` · ${song.annee}` : '')}
+        </p>
+      </div>
+      <button onClick={() => startEdit(song)} className="p-1.5 flex-shrink-0">
+        <Pencil className="w-4 h-4 text-accent" />
+      </button>
+      <button onClick={() => handleDelete(song.id)} className="p-1.5 flex-shrink-0">
+        <Trash2 className="w-4 h-4 text-red-400" />
+      </button>
+    </div>
+  )
 
   const toggleSelect = (id: number) => {
     setSelectedIds(prev => {
@@ -170,7 +195,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   }
 
   const toggleSelectAll = () => {
-    setSelectedIds(prev => (prev.size === visibleSongs.length ? new Set() : new Set(visibleSongs.map(s => s.id))))
+    setSelectedIds(prev => (prev.size === selectableSongs.length ? new Set() : new Set(selectableSongs.map(s => s.id))))
   }
 
   const handleBulkDelete = async () => {
@@ -184,7 +209,6 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     invalidateSongs()
     loadSongs(search)
     loadStats()
-    loadMissing()
     if (failed > 0) alert(`${failed} suppressioni ani fiascatu. Pruveti torna.`)
   }
 
@@ -215,7 +239,6 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     invalidateSongs()
     loadSongs(search)
     loadStats()
-    loadMissing()
   }
 
   const handleExportCSV = async () => {
@@ -309,8 +332,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     if (t !== 'add') resetForm()
     if (t === 'import') setImportStatus({ state: 'idle' })
     if (t === 'stats') loadStats()
-    if (t === 'missing') { setMissingView('artists'); setMissingSelectedArtist(null); setMissingSelectedAlbum(null) }
-    if (t === 'browse') { setSearch(''); setSelectedIds(new Set()); loadSongs('') }
+    if (t === 'browse') { setSearch(''); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null); setRowLimit(100); loadSongs('') }
   }
 
   const handleLogout = async () => {
@@ -383,10 +405,9 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
       if (res.ok) {
         invalidateSongs()
         resetForm()
-        setTab('missing')
+        setTab('browse')
         loadSongs(search)
         loadStats()
-        loadMissing()
       } else {
         const err = await res.json().catch(() => ({ error: 'Arrori scunnisciutu' }))
         setSaveError(err.error || 'Sbagliu mentri l\'arrigistramentu')
@@ -423,7 +444,6 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
       setTab('add')
       loadSongs(search)
       loadStats()
-      loadMissing()
     } else {
       setSaveError("Certi canzoni ùn ani pussutu essa aghjunta.")
     }
@@ -437,7 +457,6 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     invalidateSongs()
     loadSongs(search)
     loadStats()
-    loadMissing()
     if (!res.ok) alert('A suppressioni hà fiascatu. Pruveti torna.')
   }
 
@@ -573,11 +592,10 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const menuItems: { id: AdminTab | 'logout'; label: string; icon: JSX.Element }[] = [
     { id: 'add', label: editSong ? 'Scambià' : 'Aghjunghja', icon: <Plus className="w-4 h-4" /> },
     { id: 'stats', label: 'Statistichi', icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'missing', label: 'Paroddi mancanti', icon: <AlertCircle className="w-4 h-4" /> },
-    { id: 'browse', label: 'Amministrà', icon: <Pencil className="w-4 h-4" /> },
+    { id: 'browse', label: 'Canzoni', icon: <Pencil className="w-4 h-4" /> },
     { id: 'import', label: 'Impurtà', icon: <Upload className="w-4 h-4" /> },
   ]
-  const tabTitle = tab === 'stats' ? 'Statistichi' : tab === 'missing' ? 'Paroddi mancanti' : tab === 'browse' ? 'Amministrà' : tab === 'import' ? 'Impurtà' : (editSong ? 'Scambià' : 'Aghjunghja')
+  const tabTitle = tab === 'stats' ? 'Statistichi' : tab === 'browse' ? 'Canzoni' : tab === 'import' ? 'Impurtà' : (editSong ? 'Scambià' : 'Aghjunghja')
 
   return (
     <div className="min-h-screen bg-bg flex flex-col max-w-lg mx-auto">
@@ -660,160 +678,11 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
           )
         })()}
 
-        {tab === 'missing' && (
-          <div>
-            {missingView !== 'artists' && (
-              <div className="flex items-center gap-3 mb-4">
-                <button
-                  onClick={() => {
-                    if (missingView === 'songs') { setMissingView('albums') }
-                    else { setMissingView('artists'); setMissingSelectedArtist(null) }
-                  }}
-                  className="w-8 h-8 rounded-xl bg-card flex items-center justify-center flex-shrink-0">
-                  <ChevronLeft className="w-4 h-4 text-text" />
-                </button>
-                <div className="min-w-0">
-                  {missingView === 'albums' && <h2 className="font-display font-bold text-text truncate">{missingSelectedArtist}</h2>}
-                  {missingView === 'songs' && (
-                    <>
-                      <p className="text-muted text-xs">{missingSelectedArtist}</p>
-                      <h2 className="font-display font-bold text-text truncate">{missingSelectedAlbum || 'Senza dischettu'}</h2>
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {loadingMissing ? (
-              <div className="space-y-2">{[...Array(5)].map((_, i) => <div key={i} className="h-14 rounded-xl bg-card pulse" />)}</div>
-            ) : (
-              <>
-                {missingView === 'artists' && (() => {
-                  const grouped = missingArtists.reduce<Record<string, MissingArtist[]>>((acc, a) => {
-                    const letter = (a.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')[0] || '#').toUpperCase()
-                    if (!acc[letter]) acc[letter] = []
-                    acc[letter].push(a)
-                    return acc
-                  }, {})
-                  return (
-                    <div className="relative pr-6 pb-32">
-                      <p className="text-xs text-muted mb-3">{missingArtists.length} {missingArtists.length > 1 ? 'artisti' : 'artistu'} cù paroddi mancanti</p>
-                      {missingArtists.length === 0 && (
-                        <p className="text-center text-muted py-8">Tutti i paroddi sò cumpleti 🎉</p>
-                      )}
-                      {Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b)).map(([letter, group]) => (
-                        <div key={letter} ref={el => { missingLetterRefs.current[letter] = el }} style={{ scrollMarginTop: '70px' }}>
-                          <div className="text-accent font-display font-bold text-xs px-1 py-2">{letter}</div>
-                          <div className="space-y-2 mb-2">
-                            {group.map(artist => (
-                              <button key={artist.name}
-                                onClick={() => { setMissingSelectedArtist(artist.name); setMissingView('albums') }}
-                                className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left">
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-text text-sm font-medium truncate">{artist.name}</p>
-                                  <p className="text-muted text-xs">{artist.count} {artist.count > 1 ? 'canzoni' : 'canzona'} senza paroddi</p>
-                                </div>
-                                <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-
-                      {/* Index alphabétique corse — barre fixe à droite, comme dans Artisti */}
-                      {missingArtists.length > 0 && (
-                        <div className="fixed right-1 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-0.5">
-                          {CORSU_ALPHABET.map(letter => {
-                            const hasLetter = !!grouped[letter]
-                            return (
-                              <button
-                                key={letter}
-                                onClick={() => missingLetterRefs.current[letter]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                                className={`text-[10px] font-bold w-5 h-4 flex items-center justify-center rounded transition-colors ${
-                                  hasLetter ? 'text-accent' : 'text-muted/30'
-                                }`}
-                                disabled={!hasLetter}
-                              >
-                                {letter}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })()}
-
-                {missingView === 'albums' && missingSelectedArtist && (() => {
-                  const artistSongs = missingSongs.filter(s => s.artiste === missingSelectedArtist)
-                  const albumMap = new Map<string, { count: number; annee: number | null }>()
-                  for (const s of artistSongs) {
-                    const key = s.album || ''
-                    const cur = albumMap.get(key) || { count: 0, annee: null }
-                    cur.count += 1
-                    const y = s.album_annee ?? s.annee ?? null
-                    if (y && (cur.annee === null || y < cur.annee)) cur.annee = y
-                    albumMap.set(key, cur)
-                  }
-                  // Même tri que dans Artisti : par année, puis par nom
-                  const albums = Array.from(albumMap.entries())
-                    .sort(([a, A], [b, B]) => (A.annee || 9999) - (B.annee || 9999) || a.localeCompare(b))
-                  return (
-                    <div className="space-y-2 pb-32">
-                      {albums.map(([album, { count, annee }]) => (
-                        <button key={album}
-                          onClick={() => { setMissingSelectedAlbum(album || null); setMissingView('songs') }}
-                          className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left">
-                          <div className="w-10 h-10 rounded-xl bg-border flex items-center justify-center flex-shrink-0">
-                            <Music2 className="w-5 h-5 text-muted" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-text font-medium text-sm truncate">{annee ? `${annee} - ${album || 'Senza dischettu'}` : (album || 'Senza dischettu')}</p>
-                            <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'} senza paroddi</p>
-                          </div>
-                          <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
-                        </button>
-                      ))}
-                    </div>
-                  )
-                })()}
-
-                {missingView === 'songs' && missingSelectedArtist && (() => {
-                  const albumSongs = missingSongs
-                    .filter(s => s.artiste === missingSelectedArtist && (s.album || '') === (missingSelectedAlbum || ''))
-                    .sort((a, b) => (a.numero || 999) - (b.numero || 999))
-                  return (
-                    <div className="space-y-2 pb-32">
-                      {albumSongs.map(song => (
-                        <div key={song.id} className="flex items-center gap-3 p-3 rounded-xl bg-card">
-                          <div className="flex-1 min-w-0">
-                            {song.numero && <p className="text-muted text-xs">Canzona {song.numero}</p>}
-                            <p className="text-text text-sm font-medium truncate">{song.titre}</p>
-                            <p className="text-muted text-xs">{song.annee || ''}</p>
-                          </div>
-                          <span className="text-xs text-orange-400 bg-orange-400/10 px-2 py-0.5 rounded-full flex-shrink-0">Senza paroddi</span>
-                          <button onClick={() => { startEdit(song as any); setTab('add') }} className="p-1.5 flex-shrink-0">
-                            <Pencil className="w-4 h-4 text-accent" />
-                          </button>
-                          <button onClick={() => handleDelete(song.id)} className="p-1.5 flex-shrink-0">
-                            <Trash2 className="w-4 h-4 text-red-400" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                })()}
-              </>
-            )}
-          </div>
-        )}
-
-
         {tab === 'add' && (
           <div className="pb-32">
             <div className="flex items-center gap-3 mb-5">
               {editSong && (
-                <button onClick={() => { setTab('missing'); resetForm() }}
+                <button onClick={() => { setTab('browse'); resetForm() }}
                   className="w-8 h-8 rounded-xl bg-card flex items-center justify-center flex-shrink-0">
                   <ChevronLeft className="w-4 h-4 text-text" />
                 </button>
@@ -958,94 +827,213 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
 
         {tab === 'browse' && (
           <div className="pb-32">
-            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-card border border-border mb-4">
+            {/* Filtres compacts : tout / sans paroles (❌) / instrumentales (clé de sol) / à vérifier (badge) */}
+            <div className="flex gap-1.5 mb-3">
+              {([
+                { id: 'all', label: <>Tutti</>, n: counts.all },
+                { id: 'miss', label: <span role="img" aria-label="Senza paroddi" className="text-sm leading-none">❌</span>, n: counts.miss },
+                { id: 'ins', label: <InstrumentalMark className="w-4 h-4" />, n: counts.ins },
+                { id: 'todo', label: <VerifiedBadge className="w-4 h-4" />, n: counts.todo },
+              ] as { id: SongFilter; label: JSX.Element; n: number }[]).map(f => (
+                <button key={f.id}
+                  onClick={() => { setFilter(filter === f.id ? 'all' : f.id); setRowLimit(100); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null) }}
+                  aria-label={f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
+                  className={`h-8 px-3 rounded-full border text-xs flex items-center gap-1.5 whitespace-nowrap transition-colors ${filter === f.id ? 'bg-accent border-accent text-white' : 'bg-card border-border text-text-muted'}`}>
+                  {f.label}
+                  <span className="opacity-75">{f.n}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-card border border-border mb-3">
               <Search className="w-4 h-4 text-muted flex-shrink-0" />
               <input
                 value={search}
-                onChange={(e) => handleSearchChange(e.target.value)}
+                onChange={(e) => { handleSearchChange(e.target.value); setRowLimit(100) }}
                 placeholder="Artistu, dischettu o titulu…"
-                className="flex-1 bg-transparent text-text text-sm outline-none placeholder:text-muted"
+                className="flex-1 bg-transparent text-text text-base outline-none placeholder:text-muted"
               />
             </div>
 
-            {!search.trim() && (
-              <p className="text-center text-muted py-10 text-sm px-4">Scriviti pà ricircà una canzona, un dischettu o un artistu. Ricircheti un nomi d'artistu o di dischettu pà fà appariscia tutti i so canzoni subitu, silizziuneti li, po sguasseti li o cambieti li tutti insemi.</p>
-            )}
+            <div className="flex items-center justify-between mb-3 px-1">
+              <button
+                onClick={() => { setByArtist(b => !b); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null); setSelectedIds(new Set()) }}
+                className="flex items-center gap-2 text-xs text-text-muted" aria-pressed={byArtist}>
+                <span className={`w-9 h-5 rounded-full relative transition-colors ${byArtist ? 'bg-accent' : 'bg-border'}`}>
+                  <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${byArtist ? 'left-[18px]' : 'left-0.5'}`} />
+                </span>
+                Artisti
+              </button>
+              <span className="text-xs text-muted">{pool.length} {pool.length > 1 ? 'canzoni' : 'canzona'}</span>
+            </div>
 
-            {search.trim() && loading && (
+            {loading && (
               <div className="space-y-2">{[...Array(5)].map((_, i) => <div key={i} className="h-14 rounded-xl bg-card pulse" />)}</div>
             )}
 
-            {search.trim() && !loading && (
-              visibleSongs.length === 0 ? (
-                <p className="text-center text-muted py-10">Nisunu risultatu</p>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between mb-3 px-1">
-                    <button onClick={toggleSelectAll} className="flex items-center gap-2 text-sm text-accent">
-                      <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.size === visibleSongs.length && visibleSongs.length > 0 ? 'bg-accent border-accent' : 'border-border'}`}>
-                        {selectedIds.size === visibleSongs.length && visibleSongs.length > 0 && <span className="text-white text-[10px]">✓</span>}
+            {/* ---- Vue liste ---- */}
+            {!loading && !byArtist && !search.trim() && filter === 'all' && (
+              <p className="text-center text-muted py-10 text-sm px-4">Scriviti pà ricircà una canzona, un dischettu o un artistu, o sceglieti un filtru. Silizziuneti li, po sguasseti li o cambieti li tutti insemi.</p>
+            )}
+
+            {/* ---- Vue Artisti : artistes -> albums -> chansons ---- */}
+            {!loading && byArtist && artView !== 'artists' && (
+              <div className="flex items-center gap-3 mb-4">
+                <button
+                  onClick={() => {
+                    if (artView === 'songs') { setArtView('albums'); setSelectedIds(new Set()) }
+                    else { setArtView('artists'); setArtSelArtist(null) }
+                  }}
+                  className="w-8 h-8 rounded-xl bg-card flex items-center justify-center flex-shrink-0">
+                  <ChevronLeft className="w-4 h-4 text-text" />
+                </button>
+                <div className="min-w-0">
+                  {artView === 'albums' && <h2 className="font-display font-bold text-text truncate">{artSelArtist}</h2>}
+                  {artView === 'songs' && (
+                    <>
+                      <p className="text-muted text-xs">{artSelArtist}</p>
+                      <h2 className="font-display font-bold text-text truncate">{artSelAlbum || 'Senza dischettu'}</h2>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {!loading && byArtist && artView === 'artists' && (() => {
+              const map = new Map<string, number>()
+              for (const s of pool) map.set(s.artiste, (map.get(s.artiste) || 0) + 1)
+              const list = Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b))
+              const grouped = list.reduce<Record<string, [string, number][]>>((acc, item) => {
+                const letter = (item[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '')[0] || '#').toUpperCase()
+                if (!acc[letter]) acc[letter] = []
+                acc[letter].push(item)
+                return acc
+              }, {})
+              return (
+                <div className="relative pr-6">
+                  {list.length === 0 && <p className="text-center text-muted py-8">Nisunu risultatu</p>}
+                  {Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b)).map(([letter, group]) => (
+                    <div key={letter} ref={el => { letterRefs.current[letter] = el }} style={{ scrollMarginTop: '70px' }}>
+                      <div className="text-accent font-display font-bold text-xs px-1 py-2">{letter}</div>
+                      <div className="space-y-2 mb-2">
+                        {group.map(([name, count]) => (
+                          <button key={name}
+                            onClick={() => { setArtSelArtist(name); setArtView('albums') }}
+                            className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-text text-sm font-medium truncate">{name}</p>
+                              <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}</p>
+                            </div>
+                            <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
+                          </button>
+                        ))}
                       </div>
-                      Silizziunà tuttu ({visibleSongs.length})
+                    </div>
+                  ))}
+                  {list.length > 0 && (
+                    <div className="fixed right-1 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-0.5">
+                      {CORSU_ALPHABET.map(letter => {
+                        const hasLetter = !!grouped[letter]
+                        return (
+                          <button key={letter}
+                            onClick={() => letterRefs.current[letter]?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                            className={`text-[10px] font-bold w-5 h-4 flex items-center justify-center rounded transition-colors ${hasLetter ? 'text-accent' : 'text-muted/30'}`}
+                            disabled={!hasLetter}>
+                            {letter}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
+            {!loading && byArtist && artView === 'albums' && artSelArtist && (() => {
+              const albumMap = new Map<string, number>()
+              for (const s of pool.filter(s => s.artiste === artSelArtist)) {
+                const key = s.album || ''
+                albumMap.set(key, (albumMap.get(key) || 0) + 1)
+              }
+              // Même tri que dans Artisti : par année, puis par nom
+              const albums = Array.from(albumMap.entries())
+                .map(([album, count]) => ({ album, count, annee: albumYears.get(`${artSelArtist}||${album}`) ?? null }))
+                .sort((a, b) => (a.annee || 9999) - (b.annee || 9999) || a.album.localeCompare(b.album))
+              return (
+                <div className="space-y-2">
+                  {albums.map(({ album, count, annee }) => (
+                    <button key={album}
+                      onClick={() => { setArtSelAlbum(album || null); setArtView('songs') }}
+                      className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left">
+                      <div className="w-10 h-10 rounded-xl bg-border flex items-center justify-center flex-shrink-0">
+                        <Music2 className="w-5 h-5 text-muted" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-text font-medium text-sm truncate">{annee ? `${annee} - ${album || 'Senza dischettu'}` : (album || 'Senza dischettu')}</p>
+                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}</p>
+                      </div>
+                      <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
                     </button>
-                    {selectedIds.size > 0 && (
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => setBulkEditOpen(o => !o)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent/10 text-accent text-xs font-medium">
-                          <Pencil className="w-3.5 h-3.5" />
-                          Scambià ({selectedIds.size})
-                        </button>
-                        <button onClick={handleBulkDelete} disabled={bulkDeleting}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-xs font-medium">
-                          {bulkDeleting ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                          Sguassà ({selectedIds.size})
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {bulkEditOpen && selectedIds.size > 0 && (
-                    <div className="p-3 rounded-xl bg-card border border-border mb-3 space-y-2">
-                      <p className="text-text-muted text-xs">Lascieti una casedda biota pà ùn tuccalla micca. S'appiica à i {selectedIds.size} {selectedIds.size > 1 ? 'canzoni' : 'canzona'} silizziunati.</p>
-                      <input value={bulkArtiste} onChange={e => setBulkArtiste(e.target.value)} placeholder="Novu nomi d'artistu"
-                        className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent" />
-                      <input value={bulkAlbum} onChange={e => setBulkAlbum(e.target.value)} placeholder="Novu nomi di dischettu"
-                        className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent" />
-                      <input value={bulkAnnee} onChange={e => setBulkAnnee(e.target.value)} placeholder="Nova annata" type="number" inputMode="numeric"
-                        className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent" />
-                      <button onClick={handleBulkEdit} disabled={bulkEditing || (!bulkArtiste.trim() && !bulkAlbum.trim() && !bulkAnnee.trim())}
-                        className="w-full py-2.5 rounded-lg accent-gradient text-white text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2">
-                        {bulkEditing && <Loader className="w-4 h-4 animate-spin" />}
-                        Applicà
+                  ))}
+                </div>
+              )
+            })()}
+
+            {/* ---- Sélection groupée + liste de chansons (vue liste ou album ouvert) ---- */}
+            {!loading && selectableSongs.length > 0 && (
+              <>
+                <div className="flex items-center justify-between mb-3 px-1">
+                  <button onClick={toggleSelectAll} className="flex items-center gap-2 text-sm text-accent">
+                    <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.size === selectableSongs.length ? 'bg-accent border-accent' : 'border-border'}`}>
+                      {selectedIds.size === selectableSongs.length && <span className="text-white text-[10px]">✓</span>}
+                    </div>
+                    Silizziunà tuttu ({selectableSongs.length})
+                  </button>
+                  {selectedIds.size > 0 && (
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => setBulkEditOpen(o => !o)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent/10 text-accent text-xs font-medium">
+                        <Pencil className="w-3.5 h-3.5" />
+                        Scambià ({selectedIds.size})
+                      </button>
+                      <button onClick={handleBulkDelete} disabled={bulkDeleting}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-xs font-medium">
+                        {bulkDeleting ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                        Sguassà ({selectedIds.size})
                       </button>
                     </div>
                   )}
-                  <div className="space-y-2">
-                    {visibleSongs.map(song => (
-                      <div key={song.id} className="flex items-center gap-3 p-3 rounded-xl bg-card">
-                        <button onClick={() => toggleSelect(song.id)} className="flex-shrink-0">
-                          <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.has(song.id) ? 'bg-accent border-accent' : 'border-border'}`}>
-                            {selectedIds.has(song.id) && <span className="text-white text-[10px]">✓</span>}
-                          </div>
-                        </button>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-text text-sm font-medium flex items-center gap-1.5 min-w-0">
-                            <span className="truncate">{song.titre}</span>
-                            {song.instrumentale && <InstrumentalMark />}
-                            {song.verifiee && !song.instrumentale && <VerifiedBadge className="w-4 h-4" />}
-                          </p>
-                          <p className="text-muted text-xs truncate">{song.artiste}{song.album ? ` · ${song.album}` : ''}</p>
-                        </div>
-                        <button onClick={() => startEdit(song)} className="p-1.5 flex-shrink-0">
-                          <Pencil className="w-4 h-4 text-accent" />
-                        </button>
-                        <button onClick={() => handleDelete(song.id)} className="p-1.5 flex-shrink-0">
-                          <Trash2 className="w-4 h-4 text-red-400" />
-                        </button>
-                      </div>
-                    ))}
+                </div>
+                {bulkEditOpen && selectedIds.size > 0 && (
+                  <div className="p-3 rounded-xl bg-card border border-border mb-3 space-y-2">
+                    <p className="text-text-muted text-xs">Lascieti una casedda biota pà ùn tuccalla micca. S'appiica à i {selectedIds.size} {selectedIds.size > 1 ? 'canzoni' : 'canzona'} silizziunati.</p>
+                    <input value={bulkArtiste} onChange={e => setBulkArtiste(e.target.value)} placeholder="Novu nomi d'artistu"
+                      className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
+                    <input value={bulkAlbum} onChange={e => setBulkAlbum(e.target.value)} placeholder="Novu nomi di dischettu"
+                      className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
+                    <input value={bulkAnnee} onChange={e => setBulkAnnee(e.target.value)} placeholder="Nova annata" type="number" inputMode="numeric"
+                      className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
+                    <button onClick={handleBulkEdit} disabled={bulkEditing || (!bulkArtiste.trim() && !bulkAlbum.trim() && !bulkAnnee.trim())}
+                      className="w-full py-2.5 rounded-lg accent-gradient text-white text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2">
+                      {bulkEditing && <Loader className="w-4 h-4 animate-spin" />}
+                      Applicà
+                    </button>
                   </div>
-                </>
-              )
+                )}
+                <div className="space-y-2">
+                  {(byArtist ? selectableSongs : selectableSongs.slice(0, rowLimit)).map(renderSongRow)}
+                </div>
+                {!byArtist && selectableSongs.length > rowLimit && (
+                  <button onClick={() => setRowLimit(n => n + 100)}
+                    className="w-full mt-3 py-2.5 rounded-xl border border-dashed border-border text-accent text-sm font-medium">
+                    Vede dinù ({selectableSongs.length - rowLimit})
+                  </button>
+                )}
+              </>
+            )}
+
+            {!loading && !byArtist && (search.trim() || filter !== 'all') && visibleSongs.length === 0 && (
+              <p className="text-center text-muted py-10">Nisunu risultatu</p>
             )}
           </div>
         )}
