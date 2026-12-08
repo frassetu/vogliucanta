@@ -4,11 +4,12 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3 } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
 import { sanitizeSearch, normalize } from '@/lib/format'
-import { invalidateSongs, getAllSongs } from '@/lib/songs'
+import { invalidateSongs } from '@/lib/songs'
 import TopBar from './TopBar'
 import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
 import SongFlags from './SongFlags'
+import SongEditor from './SongEditor'
 
 interface Props {
   isAdmin: boolean
@@ -70,7 +71,6 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [showArtistSug, setShowArtistSug] = useState(false)
   const [showAlbumSug, setShowAlbumSug] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const [allSongsCache, setAllSongsCache] = useState<Song[]>([])
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [bulkEditOpen, setBulkEditOpen] = useState(false)
@@ -87,7 +87,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [forceSyncError, setForceSyncError] = useState('')
 
   useEffect(() => {
-    if (isAdmin) { loadSongs(); loadStats(); getAllSongs().then(setAllSongsCache) }
+    if (isAdmin) { loadSongs(); loadStats() }
   }, [isAdmin])
 
   const loadSongs = async (q?: string) => {
@@ -269,7 +269,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const searchArtists = (val: string) => {
     const safe = normalizeApostrophe(sanitizeSearch(val)).toLowerCase()
     if (!safe) { setArtistSuggestions([]); return }
-    const uniqueArtists = Array.from(new Set(allSongsCache.map((s) => s.artiste)))
+    const uniqueArtists = Array.from(new Set(songs.map((s) => s.artiste)))
     setArtistSuggestions(
       uniqueArtists.filter((a) => normalizeApostrophe(a).toLowerCase().startsWith(safe)).sort().slice(0, 8)
     )
@@ -280,8 +280,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     if (!safe) { setAlbumSuggestions([]); return }
     const safeArtiste = normalizeApostrophe(sanitizeSearch(artiste)).toLowerCase()
     const relevant = safeArtiste
-      ? allSongsCache.filter((s) => normalizeApostrophe(s.artiste).toLowerCase().includes(safeArtiste))
-      : allSongsCache
+      ? songs.filter((s) => normalizeApostrophe(s.artiste).toLowerCase().includes(safeArtiste))
+      : songs
     const uniqueAlbums = Array.from(new Set(relevant.map((s) => s.album).filter(Boolean))) as string[]
     setAlbumSuggestions(
       uniqueAlbums.filter((a) => normalizeApostrophe(a).toLowerCase().startsWith(safe)).sort().slice(0, 8)
@@ -289,7 +289,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   }
 
   const selectAlbumSuggestion = (album: string) => {
-    const matches = allSongsCache.filter((s) => s.album === album)
+    const matches = songs.filter((s) => s.album === album)
     const distinctArtists = Array.from(new Set(matches.map((s) => s.artiste)))
     setForm((f) => {
       const next = { ...f, album }
@@ -678,7 +678,19 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
           )
         })()}
 
-        {tab === 'add' && (
+        {tab === 'add' && editSong && (
+          <SongEditor
+            form={form}
+            onChange={(p) => setForm((f) => ({ ...f, ...p }))}
+            onCancel={() => { setTab('browse'); resetForm() }}
+            onSave={handleSave}
+            saving={saving}
+            error={saveError}
+            catalog={songs}
+          />
+        )}
+
+        {tab === 'add' && !editSong && (
           <div className="pb-32">
             <div className="flex items-center gap-3 mb-5">
               {editSong && (

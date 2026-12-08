@@ -5,10 +5,10 @@ import { ChevronLeft, Heart, Music, Flag, Share2, Pencil, Trash2, Loader, Check 
 import TopBar from './TopBar'
 import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
-import SongFlags from './SongFlags'
+import SongEditor from './SongEditor'
 import { Song, trackView } from '@/lib/supabase'
 import { findHighlightRanges } from '@/lib/format'
-import { invalidateSongs } from '@/lib/songs'
+import { invalidateSongs, getAllSongs } from '@/lib/songs'
 import { songSlug } from '@/lib/slug'
 
 
@@ -105,6 +105,9 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
     verifiee: !!song.verifiee,
   })
   const [saving, setSaving] = useState(false)
+  // Catalogue chargé à l'ouverture de l'éditeur (cache invalidé après chaque modification, donc toujours à jour)
+  const [catalog, setCatalog] = useState<Song[]>([])
+  useEffect(() => { if (modal === 'edit') getAllSongs().then(setCatalog).catch(() => {}) }, [modal])
   const [saveError, setSaveError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const touchStart = useRef<{ x: number; y: number; edge: boolean } | null>(null)
@@ -357,77 +360,21 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
         )}
       </div>
 
-      {modal && (
-        <div className={modal === 'edit' ? 'fixed inset-0 bg-bg z-50 flex flex-col' : 'fixed inset-0 bg-black/60 z-50 flex items-end justify-center p-4'}>
-          <div className={modal === 'edit' ? 'w-full max-w-lg mx-auto flex-1 flex flex-col min-h-0' : 'w-full max-w-lg bg-surface rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-auto'}>
+      {modal === 'edit' && (
+        <SongEditor
+          form={editForm}
+          onChange={(p) => setEditForm(f => ({ ...f, ...p }))}
+          onCancel={() => setModal(null)}
+          onSave={handleSaveEdit}
+          saving={saving}
+          error={saveError}
+          catalog={catalog}
+        />
+      )}
 
-            {modal === 'edit' && (
-              <>
-                {/* Éditeur plein écran : barre d'actions toujours visible, champs compacts,
-                    la zone des paroles occupe tout l'espace restant. */}
-                <div className="flex items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-border flex-shrink-0">
-                  <button onClick={() => setModal(null)} className="text-muted text-sm py-1">Annullà</button>
-                  <h3 className="font-display font-bold text-text text-sm">Scambià</h3>
-                  <button
-                    disabled={!editForm.artiste.trim() || !editForm.titre.trim() || saving}
-                    onClick={handleSaveEdit}
-                    className="px-4 py-1.5 rounded-lg accent-gradient text-white font-display font-semibold text-sm disabled:opacity-40 flex items-center gap-2">
-                    {saving && <Loader className="w-4 h-4 animate-spin" />}
-                    Arrigistrà
-                  </button>
-                </div>
-                <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 py-3">
-                  {saveError && <p className="text-red-400 text-sm">{saveError}</p>}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="min-w-0">
-                      <label className="text-text-muted text-[11px] mb-0.5 block">Artistu *</label>
-                      <input value={editForm.artiste} onChange={e => setEditForm(f => ({ ...f, artiste: e.target.value }))}
-                        placeholder="Artistu"
-                        className="w-full px-3 py-2 rounded-lg bg-card border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
-                    </div>
-                    <div className="min-w-0">
-                      <label className="text-text-muted text-[11px] mb-0.5 block">Titulu *</label>
-                      <input value={editForm.titre} onChange={e => setEditForm(f => ({ ...f, titre: e.target.value }))}
-                        placeholder="Titulu"
-                        className="w-full px-3 py-2 rounded-lg bg-card border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-[1fr_5rem_3.5rem] gap-2">
-                    <div className="min-w-0">
-                      <label className="text-text-muted text-[11px] mb-0.5 block">Dischettu</label>
-                      <input value={editForm.album} onChange={e => setEditForm(f => ({ ...f, album: e.target.value }))}
-                        placeholder="Dischettu"
-                        className="w-full px-3 py-2 rounded-lg bg-card border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
-                    </div>
-                    <div className="min-w-0">
-                      <label className="text-text-muted text-[11px] mb-0.5 block">Annata</label>
-                      <input value={editForm.annee} inputMode="numeric" onChange={e => setEditForm(f => ({ ...f, annee: e.target.value }))}
-                        placeholder="2024"
-                        className="w-full px-2 py-2 rounded-lg bg-card border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
-                    </div>
-                    <div className="min-w-0">
-                      <label className="text-text-muted text-[11px] mb-0.5 block">Nº</label>
-                      <input value={editForm.numero} inputMode="numeric" onChange={e => setEditForm(f => ({ ...f, numero: e.target.value }))}
-                        placeholder="1"
-                        className="w-full px-2 py-2 rounded-lg bg-card border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
-                    </div>
-                  </div>
-                  <SongFlags
-                    instrumentale={editForm.instrumentale}
-                    verifiee={editForm.verifiee}
-                    onChange={(v) => setEditForm(f => ({ ...f, ...v }))}
-                  />
-                  {!editForm.instrumentale && (
-                    <textarea
-                      value={editForm.paroles}
-                      onChange={e => setEditForm(f => ({ ...f, paroles: e.target.value }))}
-                      placeholder="Paroddi"
-                      className="flex-1 min-h-[40vh] w-full px-3 py-2 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none"
-                    />
-                  )}
-                </div>
-              </>
-            )}
+      {modal === 'report' && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center p-4">
+          <div className="w-full max-w-lg bg-surface rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-auto">
 
             {modal === 'report' && (
               <>
