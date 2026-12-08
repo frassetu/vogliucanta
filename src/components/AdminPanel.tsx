@@ -43,7 +43,7 @@ const matchFilter = (s: Song, f: SongFilter) =>
 const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', instrumentale: false, verifiee: false }
 
 export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Props) {
-  const [tab, setTab] = useState<AdminTab>('add')
+  const [tab, setTab] = useState<AdminTab>('browse')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bulkRows, setBulkRows] = useState('5')
   const [filter, setFilter] = useState<SongFilter>('all')
@@ -590,7 +590,6 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   }
 
   const menuItems: { id: AdminTab | 'logout'; label: string; icon: JSX.Element }[] = [
-    { id: 'add', label: editSong ? 'Scambià' : 'Aghjunghja', icon: <Plus className="w-4 h-4" /> },
     { id: 'stats', label: 'Statistichi', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'browse', label: 'Canzoni', icon: <Pencil className="w-4 h-4" /> },
     { id: 'import', label: 'Impurtà', icon: <Upload className="w-4 h-4" /> },
