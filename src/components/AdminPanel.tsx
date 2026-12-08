@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3 } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
-import { sanitizeSearch } from '@/lib/format'
+import { sanitizeSearch, normalize } from '@/lib/format'
 import { invalidateSongs, getAllSongs } from '@/lib/songs'
 import TopBar from './TopBar'
 import VerifiedBadge from './VerifiedBadge'
@@ -120,11 +120,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     setLoading(true)
     let query = supabase.from('chansons').select('*').order('artiste')
 
-    const safe = q ? sanitizeSearch(q) : ''
-    if (safe) {
-      query = query.or(`artiste.ilike.%${safe}%,titre.ilike.%${safe}%,album.ilike.%${safe}%`)
-    }
-
+    // Pas de filtre côté serveur : la recherche (sans accents ni apostrophes, comme dans Accolta)
+    // se fait dans « visibleSongs », donc instantanément et sans nouvel appel réseau.
     let allData: Song[] = []
     let from = 0
     const pageSize = 1000
@@ -147,13 +144,21 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     }
   }
 
-  const searchRef = useRef<NodeJS.Timeout>()
   const handleSearchChange = (val: string) => {
     setSearch(val)
     setSelectedIds(new Set())
-    clearTimeout(searchRef.current)
-    searchRef.current = setTimeout(() => loadSongs(val), 400)
   }
+
+  // Index de recherche normalisé (accents, apostrophes et majuscules ignorés), recalculé seulement si la liste change.
+  const songIndex = useMemo(
+    () => songs.map(s => ({ s, hay: normalize(`${s.artiste} ${s.titre} ${s.album || ''}`) })),
+    [songs]
+  )
+  const visibleSongs = useMemo(() => {
+    const tokens = normalize(search).split(/\s+/).filter(Boolean)
+    if (tokens.length === 0) return []
+    return songIndex.filter(({ hay }) => tokens.every(t => hay.includes(t))).map(({ s }) => s)
+  }, [songIndex, search])
 
   const toggleSelect = (id: number) => {
     setSelectedIds(prev => {
@@ -165,7 +170,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   }
 
   const toggleSelectAll = () => {
-    setSelectedIds(prev => (prev.size === songs.length ? new Set() : new Set(songs.map(s => s.id))))
+    setSelectedIds(prev => (prev.size === visibleSongs.length ? new Set() : new Set(visibleSongs.map(s => s.id))))
   }
 
   const handleBulkDelete = async () => {
@@ -972,16 +977,16 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             )}
 
             {search.trim() && !loading && (
-              songs.length === 0 ? (
+              visibleSongs.length === 0 ? (
                 <p className="text-center text-muted py-10">Nisunu risultatu</p>
               ) : (
                 <>
                   <div className="flex items-center justify-between mb-3 px-1">
                     <button onClick={toggleSelectAll} className="flex items-center gap-2 text-sm text-accent">
-                      <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.size === songs.length && songs.length > 0 ? 'bg-accent border-accent' : 'border-border'}`}>
-                        {selectedIds.size === songs.length && songs.length > 0 && <span className="text-white text-[10px]">✓</span>}
+                      <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.size === visibleSongs.length && visibleSongs.length > 0 ? 'bg-accent border-accent' : 'border-border'}`}>
+                        {selectedIds.size === visibleSongs.length && visibleSongs.length > 0 && <span className="text-white text-[10px]">✓</span>}
                       </div>
-                      Silizziunà tuttu ({songs.length})
+                      Silizziunà tuttu ({visibleSongs.length})
                     </button>
                     {selectedIds.size > 0 && (
                       <div className="flex items-center gap-2">
@@ -1015,7 +1020,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                     </div>
                   )}
                   <div className="space-y-2">
-                    {songs.map(song => (
+                    {visibleSongs.map(song => (
                       <div key={song.id} className="flex items-center gap-3 p-3 rounded-xl bg-card">
                         <button onClick={() => toggleSelect(song.id)} className="flex-shrink-0">
                           <div className={`w-4 h-4 rounded border flex items-center justify-center ${selectedIds.has(song.id) ? 'bg-accent border-accent' : 'border-border'}`}>
