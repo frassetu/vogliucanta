@@ -8,6 +8,7 @@ import { invalidateSongs } from '@/lib/songs'
 import TopBar from './TopBar'
 import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
+import TranslationMark from './TranslationMark'
 import SongFlags from './SongFlags'
 import SongEditor from './SongEditor'
 
@@ -40,7 +41,7 @@ const matchFilter = (s: Song, f: SongFilter) =>
   (f === 'ins' && !!s.instrumentale) ||
   (f === 'todo' && !s.instrumentale && hasLyr(s) && !s.verifiee)
 
-const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', instrumentale: false, verifiee: false }
+const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', traduction: '', instrumentale: false, verifiee: false }
 
 export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Props) {
   const [tab, setTab] = useState<AdminTab>('browse')
@@ -222,6 +223,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
         <p className="text-text text-sm font-medium flex items-center gap-1.5 min-w-0">
           <span className="truncate">{song.titre}</span>
           {song.instrumentale && <InstrumentalMark />}
+          {!song.instrumentale && !!(song.traduction && song.traduction.trim()) && <TranslationMark />}
           {song.verifiee && !song.instrumentale && <VerifiedBadge className="w-4 h-4" />}
           {matchFilter(song, 'miss') && <span className="text-xs flex-shrink-0" role="img" aria-label="Senza paroddi">❌</span>}
         </p>
@@ -446,6 +448,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
         titre: form.titre.trim(),
         annee: form.annee ? parseInt(form.annee) : null,
         paroles: form.instrumentale ? null : (form.paroles.trim() || null),
+        traduction: form.instrumentale ? null : (form.traduction.trim() || null),
         instrumentale: form.instrumentale,
         verifiee: form.instrumentale ? false : form.verifiee,
       }
@@ -522,6 +525,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
       titre: song.titre,
       annee: song.annee?.toString() || '',
       paroles: song.paroles || '',
+      traduction: song.traduction || '',
       instrumentale: !!song.instrumentale,
       verifiee: !!song.verifiee,
     })

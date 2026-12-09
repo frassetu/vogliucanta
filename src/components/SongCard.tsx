@@ -1,9 +1,10 @@
 'use client'
 
 import { Heart } from 'lucide-react'
-import { Song, hasContent } from '@/lib/supabase'
+import { Song, hasContent, hasTranslation } from '@/lib/supabase'
 import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
+import TranslationMark from './TranslationMark'
 import { getColor, getInitials } from '@/lib/format'
 
 interface Props {
@@ -59,6 +60,7 @@ export default function SongCard({ song, isFavorite, onSelect, onToggleFavorite,
         <span className="text-xs text-muted flex-shrink-0 whitespace-nowrap">{rightLabel}</span>
       )}
       {song.instrumentale && <InstrumentalMark className="w-4 h-4" />}
+      {!song.instrumentale && hasTranslation(song) && <TranslationMark />}
       <button
         onClick={e => { e.stopPropagation(); onToggleFavorite() }}
         className="p-1 flex-shrink-0"

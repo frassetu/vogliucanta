@@ -12,6 +12,7 @@ export interface EditorForm {
   annee: string
   numero: string
   paroles: string
+  traduction: string
   instrumentale: boolean
   verifiee: boolean
 }
@@ -33,6 +34,12 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
   const [focus, setFocus] = useState<'artiste' | 'album' | null>(null)
   // true pendant la saisie des paroles : on replie les champs pour laisser toute la place au texte
   const [writing, setWriting] = useState(false)
+  // Onglet affiché sous les champs : paroles ou traduction (même structure de lignes que les paroles)
+  const [tab, setTab] = useState<'paroles' | 'traduction'>('paroles')
+  const countLines = (t: string) => (t.trim() ? t.trim().split('\n').length : 0)
+  const nbParoles = countLines(form.paroles)
+  const nbTrad = countLines(form.traduction)
+  const mismatch = nbTrad > 0 && nbTrad !== nbParoles
   // Zone réellement visible (au-dessus du clavier). Sur iPhone, le clavier ne réduit pas la page :
   // on cale donc l'éditeur sur le « visual viewport » pour que le texte ne passe jamais derrière.
   const [vp, setVp] = useState<{ h: number; top: number } | null>(null)
@@ -164,14 +171,31 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
             />
           </div>
           {!form.instrumentale && (
-            <textarea
-              value={form.paroles}
-              onChange={e => onChange({ paroles: e.target.value })}
-              onFocus={() => setWriting(true)}
-              onBlur={() => setWriting(false)}
-              placeholder="Paroddi"
-              className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"
-            />
+            <>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex rounded-lg bg-card border border-border p-0.5">
+                  {(['paroles', 'traduction'] as const).map(t => (
+                    <button key={t} type="button" onClick={() => setTab(t)}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${tab === t ? 'bg-accent text-white' : 'text-text-muted'}`}>
+                      {t === 'paroles' ? 'Paroddi' : 'Traduzzioni'}
+                    </button>
+                  ))}
+                </div>
+                {(nbTrad > 0 || tab === 'traduction') && (
+                  <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
+                    Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}
+                  </span>
+                )}
+              </div>
+              <textarea
+                value={tab === 'paroles' ? form.paroles : form.traduction}
+                onChange={e => onChange(tab === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })}
+                onFocus={() => setWriting(true)}
+                onBlur={() => setWriting(false)}
+                placeholder={tab === 'paroles' ? 'Paroddi' : (form.paroles.trim() ? 'Mittiti a traduzzioni quì…' : 'Mittiti i paroddi prima')}
+                className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"
+              />
+            </>
           )}
         </div>
       </div>
