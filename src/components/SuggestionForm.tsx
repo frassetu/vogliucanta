@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, MessageSquarePlus, Loader, CheckCircle, Camera, Image as ImageIcon, Paperclip, FileText, X } from 'lucide-react'
+import { ChevronDown, MessageSquarePlus, Loader, CheckCircle, Paperclip, FileText, X } from 'lucide-react'
 import { Song } from '@/lib/supabase'
 import { getAllSongs } from '@/lib/songs'
 import { normalize } from '@/lib/format'
@@ -81,8 +81,6 @@ export default function SuggestionForm() {
   const [files, setFiles] = useState<Attachment[]>([])
   const [fileMsg, setFileMsg] = useState('')
   const [processing, setProcessing] = useState(false)
-  const cameraRef = useRef<HTMLInputElement>(null)
-  const galleryRef = useRef<HTMLInputElement>(null)
   const filesRef = useRef<HTMLInputElement>(null)
   const totalSize = files.reduce((n, f) => n + f.size, 0)
 
@@ -340,28 +338,12 @@ export default function SuggestionForm() {
           {/* Pièces jointes : photos des paroles, fichiers */}
           <div>
             <label className="text-text-muted text-xs mb-1.5 block">Ritratti o ducumenti (facultativu)</label>
-            <div className="grid grid-cols-3 gap-2">
-              <button type="button" onClick={() => cameraRef.current?.click()} disabled={processing || files.length >= MAX_FILES}
-                className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-bg border border-border text-text text-xs disabled:opacity-50">
-                <Camera className="w-5 h-5 text-accent" />
-                Piddà un ritrattu
-              </button>
-              <button type="button" onClick={() => galleryRef.current?.click()} disabled={processing || files.length >= MAX_FILES}
-                className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-bg border border-border text-text text-xs disabled:opacity-50">
-                <ImageIcon className="w-5 h-5 text-accent" />
-                Scedda un ritrattu
-              </button>
-              <button type="button" onClick={() => filesRef.current?.click()} disabled={processing || files.length >= MAX_FILES}
-                className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-bg border border-border text-text text-xs disabled:opacity-50">
-                <Paperclip className="w-5 h-5 text-accent" />
-                Scedda un ducumentu
-              </button>
-            </div>
-            {/* Une photo à la fois avec l'appareil ; plusieurs d'un coup depuis la photothèque ou les fichiers */}
-            <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden"
-              onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
-            <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden"
-              onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
+            {/* Un seul bouton : le téléphone propose lui-même « Photothèque », « Prendre une photo » ou « Choisir les fichiers » */}
+            <button type="button" onClick={() => filesRef.current?.click()} disabled={processing || files.length >= MAX_FILES}
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-bg border border-border text-text text-sm font-medium disabled:opacity-50">
+              <Paperclip className="w-5 h-5 text-accent" />
+              Impurtà
+            </button>
             <input ref={filesRef} type="file" multiple className="hidden"
               accept="image/*,.pdf,.txt,.doc,.docx,application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
