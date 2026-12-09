@@ -673,7 +673,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             {dateError && <p className="text-red-400 text-sm">{dateError}</p>}
             <div className="flex gap-2">
               <button onClick={() => setDateEditor(d => d ? { ...d, value: new Date().toLocaleDateString('en-CA') } : d)}
-                className="px-3 py-2.5 rounded-xl bg-card border border-border text-text text-sm">Oghje</button>
+                className="px-3 py-2.5 rounded-xl bg-card border border-border text-text text-sm">Oghji</button>
               <button disabled={!dateEditor.value || dateSaving} onClick={() => saveCheck(dateEditor.artiste, dateEditor.value)}
                 className="flex-1 py-2.5 rounded-xl accent-gradient text-white font-display font-semibold text-sm disabled:opacity-40 flex items-center justify-center gap-2">
                 {dateSaving && <Loader className="w-4 h-4 animate-spin" />}
