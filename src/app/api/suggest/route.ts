@@ -63,7 +63,7 @@ function readAttachments(raw: unknown): { list: Attachment[] } | { error: string
     if (!a || typeof a !== 'object') return { error: 'Ducumenti incorretti.' }
     const type = typeof a.type === 'string' ? a.type.toLowerCase() : ''
     const data = typeof a.data === 'string' ? a.data : ''
-    const name = oneLine(clean(a.name, 120)).replace(/[^\p{L}\p{N}._\- ()]+/gu, '_').slice(0, 80) || 'ducumentu'
+    const name = oneLine(clean(a.name, 120)).replace(/[^A-Za-z0-9\u00C0-\u024F._\- ()]+/g, '_').slice(0, 80) || 'ducumentu'
     const ext = (name.split('.').pop() || '').toLowerCase()
     const exts = ALLOWED_TYPES[type]
     if (!exts || !exts.includes(ext)) return { error: 'Tipu di ducumentu micca accettatu.' }

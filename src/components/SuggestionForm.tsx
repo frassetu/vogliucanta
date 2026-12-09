@@ -23,7 +23,7 @@ const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 
 
 // Réduit une photo : côté le plus long ≤ 1600 px, JPEG qualité 0,75 (une photo de téléphone passe de ~4 Mo à ~300 Ko).
 async function compressImage(file: File): Promise<Blob> {
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions)
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' } as unknown as ImageBitmapOptions)
   const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
   const w = Math.max(1, Math.round(bmp.width * scale))
   const h = Math.max(1, Math.round(bmp.height * scale))
@@ -36,7 +36,7 @@ async function compressImage(file: File): Promise<Blob> {
   ctx.fillRect(0, 0, w, h)
   ctx.drawImage(bmp, 0, 0, w, h)
   bmp.close?.()
-  const blob: Blob | null = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.75))
+  const blob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', 0.75))
   if (!blob) throw new Error('blob')
   return blob
 }
