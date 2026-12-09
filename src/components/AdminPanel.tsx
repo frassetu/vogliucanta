@@ -21,7 +21,7 @@ interface Props {
 
 type AdminTab = 'stats' | 'browse' | 'add' | 'import'
 type ArtView = 'artists' | 'albums' | 'songs'
-type SongFilter = 'all' | 'miss' | 'ins' | 'todo'
+type SongFilter = 'all' | 'miss' | 'ins' | 'todo' | 'trad'
 
 // Alphabet corse : on exclut J, K, W, X, Y (même index que l'onglet Artisti)
 const CORSU_ALPHABET = 'ABCDEFGHILMNOPQRSTUVZ'.split('')
@@ -39,7 +39,8 @@ const matchFilter = (s: Song, f: SongFilter) =>
   f === 'all' ||
   (f === 'miss' && !s.instrumentale && !hasLyr(s)) ||
   (f === 'ins' && !!s.instrumentale) ||
-  (f === 'todo' && !s.instrumentale && hasLyr(s) && !s.verifiee)
+  (f === 'todo' && !s.instrumentale && hasLyr(s) && !s.verifiee) ||
+  (f === 'trad' && !s.instrumentale && hasLyr(s) && !(s.traduction && s.traduction.trim()))
 
 const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', traduction: '', instrumentale: false, verifiee: false }
 
@@ -171,6 +172,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     miss: songs.filter(s => matchFilter(s, 'miss')).length,
     ins: songs.filter(s => matchFilter(s, 'ins')).length,
     todo: songs.filter(s => matchFilter(s, 'todo')).length,
+    trad: songs.filter(s => matchFilter(s, 'trad')).length,
   }), [songs])
   // Année d'un album = la plus petite année trouvée sur ses chansons (même ordre que dans Artisti).
   const albumYears = useMemo(() => {
@@ -933,10 +935,11 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                 { id: 'miss', label: <span role="img" aria-label="Senza paroddi" className="text-sm leading-none">❌</span>, n: counts.miss },
                 { id: 'ins', label: <InstrumentalMark className="w-4 h-4" />, n: counts.ins },
                 { id: 'todo', label: <VerifiedBadge className="w-4 h-4" />, n: counts.todo },
+                { id: 'trad', label: <TranslationMark className="w-4 h-4" />, n: counts.trad },
               ] as { id: SongFilter; label: JSX.Element; n: number }[]).map(f => (
                 <button key={f.id}
                   onClick={() => { setFilter(filter === f.id ? 'all' : f.id); setRowLimit(100); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null) }}
-                  aria-label={f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
+                  aria-label={f.id === 'trad' ? 'Senza traduzzioni' : f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
                   className={`h-8 px-3 rounded-full border text-xs flex items-center gap-1.5 whitespace-nowrap transition-colors ${filter === f.id ? 'bg-accent border-accent text-white' : 'bg-card border-border text-text-muted'}`}>
                   {f.label}
                   <span className="opacity-75">{f.n}</span>
