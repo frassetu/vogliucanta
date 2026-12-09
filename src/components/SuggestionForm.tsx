@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, MessageSquarePlus, Loader, CheckCircle } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, MessageSquarePlus, Loader, CheckCircle, Camera, Image as ImageIcon, Paperclip, FileText, X } from 'lucide-react'
 import { Song } from '@/lib/supabase'
 import { getAllSongs } from '@/lib/songs'
 import { normalize } from '@/lib/format'
@@ -9,6 +9,45 @@ import { normalize } from '@/lib/format'
 const emptyForm = { artiste: '', album: '', annee: '', numero: '', titre: '', paroles: '' }
 
 type Status = 'idle' | 'sending' | 'sent' | 'error'
+
+// ---- Pièces jointes (photos de paroles, PDF…) ----
+// Limites : l'envoi passe par une requête de 4,5 Mo maximum, donc les photos sont réduites ici
+// (1600 px, JPEG) avant l'envoi, et le total reste sous 3 Mo.
+const MAX_FILES = 6
+const MAX_TOTAL = 3 * 1024 * 1024
+const MAX_OTHER = 2 * 1024 * 1024
+
+interface Attachment { id: string; name: string; type: string; blob: Blob; size: number; preview?: string }
+
+const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1024 / 1024).toFixed(1)} Mo`)
+
+// Réduit une photo : côté le plus long ≤ 1600 px, JPEG qualité 0,75 (une photo de téléphone passe de ~4 Mo à ~300 Ko).
+async function compressImage(file: File): Promise<Blob> {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions)
+  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
+  const w = Math.max(1, Math.round(bmp.width * scale))
+  const h = Math.max(1, Math.round(bmp.height * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('canvas')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, w, h)
+  ctx.drawImage(bmp, 0, 0, w, h)
+  bmp.close?.()
+  const blob: Blob | null = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.75))
+  if (!blob) throw new Error('blob')
+  return blob
+}
+
+const toBase64 = (b: Blob) =>
+  new Promise<string>((res, rej) => {
+    const r = new FileReader()
+    r.onload = () => res(String(r.result).split(',')[1] || '')
+    r.onerror = () => rej(r.error)
+    r.readAsDataURL(b)
+  })
 
 const inputClass =
   'w-full px-4 py-3 rounded-xl bg-bg border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors'
@@ -39,6 +78,13 @@ export default function SuggestionForm() {
   const [showAlbumSug, setShowAlbumSug] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
   const [errorMsg, setErrorMsg] = useState('')
+  const [files, setFiles] = useState<Attachment[]>([])
+  const [fileMsg, setFileMsg] = useState('')
+  const [processing, setProcessing] = useState(false)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const galleryRef = useRef<HTMLInputElement>(null)
+  const filesRef = useRef<HTMLInputElement>(null)
+  const totalSize = files.reduce((n, f) => n + f.size, 0)
 
   // Les chansons ne sont chargées qu'à la première ouverture du bloc
   // (elles sont de toute façon déjà en cache si un autre onglet les a lues).
@@ -81,21 +127,76 @@ export default function SuggestionForm() {
     setShowAlbumSug(false)
   }
 
-  const canSend = !!form.artiste.trim() && !!form.titre.trim() && !!form.paroles.trim() && status !== 'sending'
+  // Ajoute les fichiers choisis (photos réduites, autres fichiers limités à 2 Mo)
+  const addFiles = async (list: FileList | null) => {
+    if (!list || list.length === 0) return
+    setProcessing(true)
+    setFileMsg('')
+    const problems: string[] = []
+    const next: Attachment[] = []
+    let total = totalSize
+    let count = files.length
+    for (const file of Array.from(list)) {
+      if (count >= MAX_FILES) { problems.push(`Massimu ${MAX_FILES} ducumenti.`); break }
+      let blob: Blob = file
+      let name = file.name || 'ducumentu'
+      let type = file.type
+      if (file.type.startsWith('image/')) {
+        try {
+          blob = await compressImage(file)
+          type = 'image/jpeg'
+          name = `ritrattu-${count + 1}.jpg`
+        } catch {
+          // Format que le navigateur ne sait pas lire : on garde l'original s'il est assez léger
+          if (file.size > MAX_OTHER) { problems.push(`${name} : ritrattu troppu pesu.`); continue }
+        }
+      } else if (file.size > MAX_OTHER) {
+        problems.push(`${name} : ducumentu troppu pesu (2 Mo massimu).`)
+        continue
+      }
+      if (total + blob.size > MAX_TOTAL) { problems.push(`${name} : troppu pesu in tuttu (3 Mo massimu).`); continue }
+      total += blob.size
+      count++
+      next.push({
+        id: `${Date.now()}-${count}-${Math.random().toString(36).slice(2, 7)}`,
+        name, type, blob, size: blob.size,
+        preview: type.startsWith('image/') ? URL.createObjectURL(blob) : undefined,
+      })
+    }
+    if (next.length) setFiles(f => [...f, ...next])
+    if (problems.length) setFileMsg(problems.join(' '))
+    if (status === 'sent' || status === 'error') setStatus('idle')
+    setProcessing(false)
+  }
+
+  const removeFile = (id: string) => {
+    setFiles(f => {
+      const gone = f.find(x => x.id === id)
+      if (gone?.preview) URL.revokeObjectURL(gone.preview)
+      return f.filter(x => x.id !== id)
+    })
+    setFileMsg('')
+  }
+
+  const canSend = !!form.artiste.trim() && !!form.titre.trim() && (!!form.paroles.trim() || files.length > 0) && status !== 'sending' && !processing
 
   const send = async () => {
     if (!canSend) return
     setStatus('sending')
     setErrorMsg('')
     try {
+      const attachments = await Promise.all(files.map(async f => ({ name: f.name, type: f.type, data: await toBase64(f.blob) })))
       const res = await fetch('/api/suggest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, website: honey }),
+        body: JSON.stringify({ ...form, attachments, website: honey }),
       })
       if (res.ok) {
         setStatus('sent')
         setForm(emptyForm)
+        files.forEach(f => f.preview && URL.revokeObjectURL(f.preview))
+        setFiles([])
+        setFileMsg('')
       } else {
         const d = await res.json().catch(() => ({}))
         setErrorMsg(d.error || "Arrori : u missaghju ùn hè micca partutu. Ripruveti più tardi.")
@@ -225,7 +326,7 @@ export default function SuggestionForm() {
           </div>
 
           <div>
-            <label className="text-text-muted text-xs mb-1.5 block">Paroddi *</label>
+            <label className="text-text-muted text-xs mb-1.5 block">Paroddi {files.length === 0 ? '*' : ''}</label>
             <textarea
               value={form.paroles}
               maxLength={20000}
@@ -234,6 +335,65 @@ export default function SuggestionForm() {
               rows={8}
               className={`${inputClass} resize-none`}
             />
+          </div>
+
+          {/* Pièces jointes : photos des paroles, fichiers */}
+          <div>
+            <label className="text-text-muted text-xs mb-1.5 block">Ritratti o ducumenti (facultativu)</label>
+            <div className="grid grid-cols-3 gap-2">
+              <button type="button" onClick={() => cameraRef.current?.click()} disabled={processing || files.length >= MAX_FILES}
+                className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-bg border border-border text-text text-xs disabled:opacity-50">
+                <Camera className="w-5 h-5 text-accent" />
+                Piddà un ritrattu
+              </button>
+              <button type="button" onClick={() => galleryRef.current?.click()} disabled={processing || files.length >= MAX_FILES}
+                className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-bg border border-border text-text text-xs disabled:opacity-50">
+                <ImageIcon className="w-5 h-5 text-accent" />
+                Scedda un ritrattu
+              </button>
+              <button type="button" onClick={() => filesRef.current?.click()} disabled={processing || files.length >= MAX_FILES}
+                className="flex flex-col items-center gap-1.5 py-3 rounded-xl bg-bg border border-border text-text text-xs disabled:opacity-50">
+                <Paperclip className="w-5 h-5 text-accent" />
+                Scedda un ducumentu
+              </button>
+            </div>
+            {/* Une photo à la fois avec l'appareil ; plusieurs d'un coup depuis la photothèque ou les fichiers */}
+            <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden"
+              onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
+            <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden"
+              onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
+            <input ref={filesRef} type="file" multiple className="hidden"
+              accept="image/*,.pdf,.txt,.doc,.docx,application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
+
+            {processing && (
+              <p className="text-text-muted text-xs mt-2 flex items-center gap-2"><Loader className="w-3.5 h-3.5 animate-spin" />Preparazione…</p>
+            )}
+            {files.length > 0 && (
+              <>
+                <div className="mt-2 space-y-2">
+                  {files.map(f => (
+                    <div key={f.id} className="flex items-center gap-3 p-2 rounded-xl bg-bg border border-border">
+                      {f.preview ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={f.preview} alt="" className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />
+                      ) : (
+                        <div className="w-12 h-12 rounded-lg bg-card flex items-center justify-center flex-shrink-0"><FileText className="w-5 h-5 text-text-muted" /></div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-text text-sm truncate">{f.name}</p>
+                        <p className="text-muted text-xs">{fmtSize(f.size)}</p>
+                      </div>
+                      <button type="button" onClick={() => removeFile(f.id)} aria-label="Caccià" className="p-2 flex-shrink-0">
+                        <X className="w-4 h-4 text-text-muted" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-muted text-xs mt-1.5">{files.length}/{MAX_FILES} · {fmtSize(totalSize)} nantu à 3 Mo</p>
+              </>
+            )}
+            {fileMsg && <p className="text-red-400 text-xs mt-2">{fileMsg}</p>}
           </div>
 
           {/* Piège à robots : champ invisible pour un humain */}

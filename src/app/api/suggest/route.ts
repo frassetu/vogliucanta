@@ -39,6 +39,42 @@ function clean(v: unknown, max: number): string {
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 const digits = (v: unknown, max: number) => clean(v, max).replace(/\D/g, '')
 
+// ---- Pièces jointes ----
+// Types acceptés (photos, PDF, texte, Word) avec les extensions autorisées pour chacun. Tout le reste est refusé.
+const ALLOWED_TYPES: Record<string, string[]> = {
+  'image/jpeg': ['jpg', 'jpeg'], 'image/png': ['png'], 'image/webp': ['webp'],
+  'image/heic': ['heic'], 'image/heif': ['heif'],
+  'application/pdf': ['pdf'], 'text/plain': ['txt'],
+  'application/msword': ['doc'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
+}
+const MAX_ATTACHMENTS = 6
+const MAX_TOTAL_BYTES = 3.2 * 1024 * 1024 // un peu plus que la limite du navigateur (3 Mo), marge pour l'encodage
+
+type Attachment = { name: string; type: string; data: string }
+
+function readAttachments(raw: unknown): { list: Attachment[] } | { error: string } {
+  if (raw === undefined || raw === null) return { list: [] }
+  if (!Array.isArray(raw)) return { error: 'Ducumenti incorretti.' }
+  if (raw.length > MAX_ATTACHMENTS) return { error: `Massimu ${MAX_ATTACHMENTS} ducumenti.` }
+  const list: Attachment[] = []
+  let total = 0
+  for (const a of raw) {
+    if (!a || typeof a !== 'object') return { error: 'Ducumenti incorretti.' }
+    const type = typeof a.type === 'string' ? a.type.toLowerCase() : ''
+    const data = typeof a.data === 'string' ? a.data : ''
+    const name = oneLine(clean(a.name, 120)).replace(/[^\p{L}\p{N}._\- ()]+/gu, '_').slice(0, 80) || 'ducumentu'
+    const ext = (name.split('.').pop() || '').toLowerCase()
+    const exts = ALLOWED_TYPES[type]
+    if (!exts || !exts.includes(ext)) return { error: 'Tipu di ducumentu micca accettatu.' }
+    if (!data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return { error: 'Ducumenti incorretti.' }
+    total += Math.floor((data.length * 3) / 4)
+    if (total > MAX_TOTAL_BYTES) return { error: 'Ducumenti troppu pesi (3 Mo massimu in tuttu).' }
+    list.push({ name, type, data })
+  }
+  return { list }
+}
+
 const GENERIC_ERROR = 'Arrori : u missaghju ùn hè micca partutu. Ripruveti più tardi.'
 
 type Fields = { artiste: string; album: string; titre: string; annee: string; numero: string; paroles: string }
@@ -68,13 +104,16 @@ export async function POST(req: NextRequest) {
 
   const isCorrection = body.type === 'correction'
   const f = readFields(body)
+  const att = isCorrection ? { list: [] as Attachment[] } : readAttachments(body.attachments)
+  if ('error' in att) return NextResponse.json({ error: att.error }, { status: 400 })
+  const attachments = att.list
 
   if (isCorrection) {
     if (!f.artiste || !f.titre) {
       return NextResponse.json({ error: "L'artistu è u titulu sò ubligatorii." }, { status: 400 })
     }
-  } else if (!f.artiste || !f.titre || !f.paroles) {
-    return NextResponse.json({ error: "Impiiti l'artistu, u titulu è i paroddi." }, { status: 400 })
+  } else if (!f.artiste || !f.titre || (!f.paroles && attachments.length === 0)) {
+    return NextResponse.json({ error: "Impiiti l'artistu, u titulu è i paroddi (o mandeti un ritrattu)." }, { status: 400 })
   }
 
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'inconnue'
@@ -102,8 +141,11 @@ export async function POST(req: NextRequest) {
       `N° : ${f.numero || '(non précisé)'}`,
       `Titre : ${f.titre}`,
       '',
+      ...(attachments.length
+        ? [`Pièces jointes (${attachments.length}) : ${attachments.map(a => a.name).join(', ')}`, '']
+        : []),
       '----- Paroles -----',
-      f.paroles,
+      f.paroles || '(voir les pièces jointes)',
     ].join('\n')
   } else {
     // On relit la chanson dans la base plutôt que de croire ce que le navigateur
@@ -161,7 +203,10 @@ export async function POST(req: NextRequest) {
     const r = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'suggestion', subject, message, secret }),
+      body: JSON.stringify({
+        action: 'suggestion', subject, message, secret,
+        attachments: attachments.map(a => ({ name: a.name, mimeType: a.type, data: a.data })),
+      }),
       cache: 'no-store',
       signal: AbortSignal.timeout(20000),
     })
@@ -171,6 +216,11 @@ export async function POST(req: NextRequest) {
     if (!r.ok || !text.includes('"mailed":true')) {
       console.error('suggest: réponse inattendue du script', r.status, text.slice(0, 200))
       return NextResponse.json({ error: GENERIC_ERROR }, { status: 502 })
+    }
+    // Pièces jointes : le script Google doit répondre « "attached":N ». Sinon il n'a pas été mis à jour
+    // (le mail part quand même, avec la liste des noms de fichiers dans le texte).
+    if (attachments.length && !text.includes('"attached":')) {
+      console.error('suggest: le script Google ne gère pas encore les pièces jointes')
     }
     return NextResponse.json({ ok: true })
   } catch (e) {
