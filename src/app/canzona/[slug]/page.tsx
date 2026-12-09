@@ -20,14 +20,18 @@ async function getSong(id: number): Promise<Song | null> {
 }
 
 const hasLyrics = (s: Song) => !!s.paroles && s.paroles.trim().length > 0
+const hasTrad = (s: Song) => hasLyrics(s) && !!s.traduction && s.traduction.trim().length > 0
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const id = idFromSlug(params.slug)
   const song = id ? await getSong(id) : null
   if (!song) return { title: 'Chanson introuvable', robots: { index: false } }
-  const title = `${song.titre} – ${song.artiste} : paroddi (paroles)`
+  const trad = hasTrad(song)
+  const title = trad
+    ? `${song.titre} – ${song.artiste} : paroddi è traduzzioni (paroles et traduction)`
+    : `${song.titre} – ${song.artiste} : paroddi (paroles)`
   const description =
-    `Paroddi (paroles) di « ${song.titre} » di ${song.artiste}` +
+    `Paroddi (paroles) ${trad ? 'è traduzzioni ' : ''}di « ${song.titre} » di ${song.artiste}` +
     (song.album ? `, dischettu ${song.album}` : '') +
     (song.annee ? ` (${song.annee})` : '') +
     '. Canzona corsa nantu à Vogliu Cantà.'
@@ -86,7 +90,20 @@ export default async function SongPage({ params }: Params) {
         {song.annee ? ` · ${song.annee}` : ''}
       </p>
 
-      {hasLyrics(song) ? (
+      {hasTrad(song) ? (
+        // Avec traduction : chaque ligne de paroles est suivie de sa traduction (même numéro de ligne), en bleu.
+        <div className="lyrics-text mt-6">
+          {(song.paroles || '').split('\n').map((line, i) => {
+            const t = ((song.traduction || '').split('\n')[i] || '').trim()
+            return (
+              <div key={i}>
+                <div>{line || '\u00A0'}</div>
+                {t && <div className="italic" style={{ color: '#1d9bf0', fontSize: '0.9em' }}>{t}</div>}
+              </div>
+            )
+          })}
+        </div>
+      ) : hasLyrics(song) ? (
         <div className="lyrics-text mt-6">{song.paroles}</div>
       ) : song.instrumentale ? (
         <p className="mt-8 text-text font-display font-semibold text-lg">Instrumentali</p>
