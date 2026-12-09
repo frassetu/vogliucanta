@@ -37,6 +37,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ total, withLyrics, artists, verified: verified || 0, instrumental: instrumental || 0 })
   }
 
+  // Date de dernière vérification de la discographie de chaque artiste (table « artistes_suivi »)
+  if (action === 'artist-checks') {
+    const { data, error } = await supabase.from('artistes_suivi').select('artiste,verifie_le')
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json(data || [])
+  }
+
   if (action === 'missing-lyrics') {
     const { data } = await supabase.from('chansons').select('id,artiste,album,titre,numero,annee,paroles').or('paroles.is.null,paroles.eq.').eq('instrumentale', false)
     if (!data) return NextResponse.json([])
@@ -162,6 +169,21 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json()
   const { action, id, ...fields } = body
+
+  if (action === 'artist-check') {
+    const artiste = String(fields.artiste || '').trim()
+    if (!artiste) return NextResponse.json({ error: 'Artiste manquant' }, { status: 400 })
+    if (!fields.date) {
+      const { error } = await supabase.from('artistes_suivi').delete().eq('artiste', artiste)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ ok: true })
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fields.date))) return NextResponse.json({ error: 'Date invalide' }, { status: 400 })
+    const { error } = await supabase.from('artistes_suivi')
+      .upsert({ artiste, verifie_le: fields.date, updated_at: new Date().toISOString() }, { onConflict: 'artiste' })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
 
   if (action === 'upsert') {
     const hasLyrics = !!(fields.paroles && String(fields.paroles).trim())

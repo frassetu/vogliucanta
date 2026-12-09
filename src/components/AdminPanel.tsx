@@ -47,7 +47,12 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [menuOpen, setMenuOpen] = useState(false)
   const [bulkRows, setBulkRows] = useState('5')
   const [filter, setFilter] = useState<SongFilter>('all')
-  const [byArtist, setByArtist] = useState(false)
+  const [byArtist, setByArtist] = useState(true) // vue « Artisti » active par défaut
+  // Date de dernière vérification de la discographie, par artiste (« AAAA-MM-JJ »)
+  const [artistChecks, setArtistChecks] = useState<Record<string, string>>({})
+  const [dateEditor, setDateEditor] = useState<{ artiste: string; value: string } | null>(null)
+  const [dateError, setDateError] = useState('')
+  const [dateSaving, setDateSaving] = useState(false)
   const [rowLimit, setRowLimit] = useState(100)
   const [artView, setArtView] = useState<ArtView>('artists')
   const letterRefs = useRef<Record<string, HTMLDivElement | null>>({})
@@ -87,7 +92,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [forceSyncError, setForceSyncError] = useState('')
 
   useEffect(() => {
-    if (isAdmin) { loadSongs(); loadStats() }
+    if (isAdmin) { loadSongs(); loadStats(); loadChecks() }
   }, [isAdmin])
 
   const loadSongs = async (q?: string) => {
@@ -108,6 +113,38 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     }
     setSongs(allData)
     setLoading(false)
+  }
+
+  const loadChecks = async () => {
+    try {
+      const res = await fetch('/api/admin?action=artist-checks')
+      if (!res.ok) return
+      const rows: { artiste: string; verifie_le: string }[] = await res.json()
+      setArtistChecks(Object.fromEntries(rows.map(r => [r.artiste, r.verifie_le])))
+    } catch {}
+  }
+
+  const saveCheck = async (artiste: string, date: string | null) => {
+    setDateSaving(true); setDateError('')
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'artist-check', artiste, date }),
+      })
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}))
+        setDateError(e.error || 'Sbagliu')
+        return
+      }
+      setArtistChecks(prev => {
+        const next = { ...prev }
+        if (date) next[artiste] = date; else delete next[artiste]
+        return next
+      })
+      setDateEditor(null)
+    } finally {
+      setDateSaving(false)
+    }
   }
 
   const loadStats = async () => {
@@ -146,6 +183,22 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     }
     return m
   }, [songs])
+  // Par artiste : chansons sans paroles (hors instrumentales) et dernier album connu (par année)
+  const artistInfo = useMemo(() => {
+    const m = new Map<string, { total: number; missing: number; last: { album: string; annee: number } | null }>()
+    for (const s of songs) {
+      const i = m.get(s.artiste) || { total: 0, missing: 0, last: null }
+      i.total++
+      if (!s.instrumentale && !hasLyr(s)) i.missing++
+      if (s.album && s.annee && (!i.last || s.annee > i.last.annee || (s.annee === i.last.annee && s.album.localeCompare(i.last.album) < 0))) {
+        i.last = { album: s.album, annee: s.annee }
+      }
+      m.set(s.artiste, i)
+    }
+    return m
+  }, [songs])
+  const fmtDate = (d: string) => { const [y, m, j] = d.split('-'); return `${j}/${m}/${y}` }
+
   // Chansons qui passent le filtre actif ET la recherche
   const pool = useMemo(() => {
     const tokens = normalize(search).split(/\s+/).filter(Boolean)
@@ -332,7 +385,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     if (t !== 'add') resetForm()
     if (t === 'import') setImportStatus({ state: 'idle' })
     if (t === 'stats') loadStats()
-    if (t === 'browse') { setSearch(''); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null); setRowLimit(100); loadSongs('') }
+    if (t === 'browse') { setSearch(''); setSelectedIds(new Set()); setByArtist(true); loadChecks(); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null); setRowLimit(100); loadSongs('') }
   }
 
   const handleLogout = async () => {
@@ -605,6 +658,38 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
           </button>
         }
       />
+      {dateEditor && (
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-end justify-center p-4" onClick={() => setDateEditor(null)}>
+          <div className="w-full max-w-lg bg-surface rounded-2xl p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2">
+              <VerifiedBadge color="#22c55e" className="w-5 h-5" />
+              <h3 className="font-display font-bold text-text truncate">{dateEditor.artiste}</h3>
+            </div>
+            <p className="text-text-muted text-xs">Tutte e paroddi sò cumplete. Data di l'ultima verificazione di a discugrafia :</p>
+            <input type="date" value={dateEditor.value}
+              max={new Date().toLocaleDateString('en-CA')}
+              onChange={(e) => setDateEditor(d => d ? { ...d, value: e.target.value } : d)}
+              className="w-full px-3 py-2.5 rounded-xl bg-card border border-border text-text text-base outline-none focus:border-accent" />
+            {dateError && <p className="text-red-400 text-sm">{dateError}</p>}
+            <div className="flex gap-2">
+              <button onClick={() => setDateEditor(d => d ? { ...d, value: new Date().toLocaleDateString('en-CA') } : d)}
+                className="px-3 py-2.5 rounded-xl bg-card border border-border text-text text-sm">Oghje</button>
+              <button disabled={!dateEditor.value || dateSaving} onClick={() => saveCheck(dateEditor.artiste, dateEditor.value)}
+                className="flex-1 py-2.5 rounded-xl accent-gradient text-white font-display font-semibold text-sm disabled:opacity-40 flex items-center justify-center gap-2">
+                {dateSaving && <Loader className="w-4 h-4 animate-spin" />}
+                Arrigistrà
+              </button>
+            </div>
+            <div className="flex justify-between">
+              <button onClick={() => setDateEditor(null)} className="text-muted text-sm py-1">Annullà</button>
+              {artistChecks[dateEditor.artiste] && (
+                <button disabled={dateSaving} onClick={() => saveCheck(dateEditor.artiste, null)} className="text-red-400 text-sm py-1">Caccià a data</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {menuOpen && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
@@ -931,17 +1016,35 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                     <div key={letter} ref={el => { letterRefs.current[letter] = el }} style={{ scrollMarginTop: '70px' }}>
                       <div className="text-accent font-display font-bold text-xs px-1 py-2">{letter}</div>
                       <div className="space-y-2 mb-2">
-                        {group.map(([name, count]) => (
-                          <button key={name}
-                            onClick={() => { setArtSelArtist(name); setArtView('albums') }}
-                            className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left">
-                            <div className="flex-1 min-w-0">
-                              <p className="text-text text-sm font-medium truncate">{name}</p>
-                              <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}</p>
+                        {group.map(([name, count]) => {
+                          const info = artistInfo.get(name)
+                          const complete = !!info && info.total > 0 && info.missing === 0
+                          const checked = artistChecks[name]
+                          return (
+                            <div key={name} role="button" tabIndex={0}
+                              onClick={() => { setArtSelArtist(name); setArtView('albums') }}
+                              className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left cursor-pointer">
+                              <div className="flex-1 min-w-0">
+                                <p className="text-text text-sm font-medium flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate">{name}</span>
+                                  {complete && (
+                                    <button aria-label="Data di verificazione"
+                                      onClick={(e) => { e.stopPropagation(); setDateError(''); setDateEditor({ artiste: name, value: checked || '' }) }}
+                                      className="flex-shrink-0 p-1 -m-1">
+                                      <VerifiedBadge color="#22c55e" className="w-[18px] h-[18px]" />
+                                    </button>
+                                  )}
+                                  {info && info.missing > 0 && <span className="text-xs flex-shrink-0" role="img" aria-label="Paroddi mancanti">❌ {info.missing}</span>}
+                                </p>
+                                <p className="text-muted text-xs truncate">
+                                  {count} {count > 1 ? 'canzoni' : 'canzona'}{info?.last ? ` · ${info.last.annee} - ${info.last.album}` : ''}
+                                </p>
+                                {complete && checked && <p className="text-xs text-green-400">Verificatu u {fmtDate(checked)}</p>}
+                              </div>
+                              <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
                             </div>
-                            <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
-                          </button>
-                        ))}
+                          )
+                        })}
                       </div>
                     </div>
                   ))}
