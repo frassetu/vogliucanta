@@ -561,13 +561,16 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
       invalidateSongs()
       loadStats()
       loadSongs()
+      // L'import n'envoie pas les chansons au Google Sheet : on lance la synchro complète tout de suite,
+      // sinon le Sheet (et la sauvegarde par mail) resterait incomplet.
+      if ((result.inserted || 0) > 0) handleForceSync(true)
     } catch (err: any) {
       setImportStatus({ state: 'error', message: err.message || 'Arrori scunnisciutu' })
     }
   }
 
-  const handleForceSync = async () => {
-    if (!confirm("Forcer une synchro complète vers Google Sheets ? Ça peut prendre une minute ou deux, ne quittez pas cette page pendant l'opération.")) return
+  const handleForceSync = async (skipConfirm = false) => {
+    if (!skipConfirm && !confirm("Forcer une synchro complète vers Google Sheets ? Ça peut prendre une minute ou deux, ne quittez pas cette page pendant l'opération.")) return
     setForceSyncing(true)
     setForceSyncError('')
     setForceSyncProgress({ done: 0, total: 0 })
@@ -1178,7 +1181,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             </button>
             <div className="p-3 rounded-xl bg-card border border-border space-y-2">
               <p className="text-text-muted text-xs">Sè u Google Sheet ùn hè più aghjurnatu (pà asempiu, dopu à un arrori di cunfigurazioni passatu), forzeti una risincrunizazioni cumpleta di tutti i canzoni versu u Sheet.</p>
-              <button onClick={handleForceSync} disabled={forceSyncing}
+              <button onClick={() => handleForceSync()} disabled={forceSyncing}
                 className="w-full py-2.5 rounded-xl bg-accent/10 text-accent text-sm font-medium flex items-center justify-center gap-2">
                 {forceSyncing && <Loader className="w-4 h-4 animate-spin" />}
                 Furzà a sincrunizazioni cumpleta
