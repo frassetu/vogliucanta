@@ -10,6 +10,7 @@ import { SearchState } from '@/app/page'
 import { useSongsVersion } from '@/hooks/useSongsVersion'
 
 interface Props {
+  isAdmin?: boolean
   favorites: number[]
   onSelectSong: (s: Song, playlist?: Song[], highlightQuery?: string) => void
   onToggleFavorite: (id: number) => void
@@ -20,7 +21,7 @@ interface Props {
 
 type NormSong = Song & { _nArtiste: string; _nTitre: string; _nAlbum: string; _nParoles: string }
 
-export default function SearchTab({ favorites, onSelectSong, onToggleFavorite, searchState, onSearchStateChange, active }: Props) {
+export default function SearchTab({ isAdmin, favorites, onSelectSong, onToggleFavorite, searchState, onSearchStateChange, active }: Props) {
   const [allSongs, setAllSongs] = useState<NormSong[]>([])
   const [loading, setLoading] = useState(true)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -63,8 +64,10 @@ export default function SearchTab({ favorites, onSelectSong, onToggleFavorite, s
 
   const artistMatches = useMemo(() => {
     if (!nq) return []
+    // Chaque mot tapé doit se trouver dans le nom de l'artiste (dans n'importe quel ordre)
+    const tokens = nq.split(/\s+/).filter(Boolean)
     const names = new Set<string>()
-    allSongs.forEach(s => { if (s._nArtiste.includes(nq) && hasContent(s)) names.add(s.artiste) })
+    allSongs.forEach(s => { if (tokens.every(t => s._nArtiste.includes(t)) && hasContent(s)) names.add(s.artiste) })
     return Array.from(names).sort().map(name => ({
       name,
       count: allSongs.filter(s => s.artiste === name && hasContent(s)).length,
@@ -73,16 +76,27 @@ export default function SearchTab({ favorites, onSelectSong, onToggleFavorite, s
 
   const titleMatches = useMemo(() => {
     if (!nq) return []
-    const matches = allSongs.filter(s => (s._nTitre.includes(nq) || s._nAlbum.includes(nq)) && hasContent(s))
-    // Priorité : titre exact > titre qui commence par la recherche > titre
-    // qui contient la recherche > chanson trouvée seulement via le nom de
-    // l'album (sinon une chanson dont le titre correspond exactement se
-    // retrouvait noyée au milieu de tout un album portant le même nom).
+    // Plusieurs mots : chacun doit se trouver quelque part dans « artiste + titre + dischettu »
+    // (ex. « lamentu lucca » ou « lucca lamentu »), et au moins un dans le titre ou le dischettu,
+    // pour qu'une recherche faite seulement avec le nom d'un artiste reste dans la liste des artistes.
+    const tokens = nq.split(/\s+/).filter(Boolean)
+    const matches = allSongs.filter(s => {
+      if (!hasContent(s)) return false
+      const hay = `${s._nArtiste} ${s._nTitre} ${s._nAlbum}`
+      const inTitleAlbum = `${s._nTitre} ${s._nAlbum}`
+      return tokens.every(t => hay.includes(t)) && tokens.some(t => inTitleAlbum.includes(t))
+    })
+    // Priorité : titre exact > titre qui commence par la recherche > titre qui contient la recherche >
+    // tous les mots dans le titre > mots répartis entre artiste et titre > trouvée seulement via le
+    // nom de l'album (sinon une chanson dont le titre correspond exactement se retrouvait noyée
+    // au milieu de tout un album portant le même nom).
     const score = (s: NormSong) => {
       if (s._nTitre === nq) return 0
       if (s._nTitre.startsWith(nq)) return 1
       if (s._nTitre.includes(nq)) return 2
-      return 3
+      if (tokens.every(t => s._nTitre.includes(t))) return 3
+      if (tokens.every(t => `${s._nArtiste} ${s._nTitre}`.includes(t))) return 4
+      return 5
     }
     return [...matches].sort((a, b) => score(a) - score(b))
   }, [allSongs, nq])
@@ -114,7 +128,7 @@ export default function SearchTab({ favorites, onSelectSong, onToggleFavorite, s
   }
 
   return (
-    <div className="px-4 pt-4 pb-4 max-w-lg mx-auto">
+    <div className="px-4 pt-4 pb-32 max-w-lg mx-auto">
 
       <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-card border border-border mb-4">
         <svg className="w-4 h-4 text-muted flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -201,6 +215,7 @@ export default function SearchTab({ favorites, onSelectSong, onToggleFavorite, s
               <div className="space-y-2">
                 {titleMatches.map(song => (
                   <SongCard
+ isAdmin={isAdmin}
                     key={song.id}
                     song={song}
                     isFavorite={favorites.includes(song.id)}
@@ -218,6 +233,7 @@ export default function SearchTab({ favorites, onSelectSong, onToggleFavorite, s
               <div className="space-y-2">
                 {lyricsMatches.map(song => (
                   <SongCard
+ isAdmin={isAdmin}
                     key={song.id}
                     song={song}
                     isFavorite={favorites.includes(song.id)}
@@ -259,6 +275,7 @@ export default function SearchTab({ favorites, onSelectSong, onToggleFavorite, s
         <div className="space-y-2">
           {albumSongs.map(song => (
             <SongCard
+ isAdmin={isAdmin}
               key={song.id}
               song={song}
               trackNumber={song.numero}
