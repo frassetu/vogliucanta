@@ -21,6 +21,7 @@ export async function pushUpsertToSheet(song: {
   annee?: number | null
   numero?: number | null
   paroles?: string | null
+  traduction?: string | null
   instrumentale?: boolean
   verifiee?: boolean
 }) {
