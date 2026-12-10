@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo, Fragment } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
 import { sanitizeSearch, normalize } from '@/lib/format'
@@ -721,7 +721,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
           </div>
         </>
       )}
-      <div className="flex-1 overflow-auto px-4 pb-4 pt-[76px]">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4 pt-[76px]">
 
         {tab === 'stats' && (() => {
           // Une instrumentale est « complète » : complétées + manquantes = total
@@ -929,27 +929,33 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
         {tab === 'browse' && (
           <div className="pb-32">
             {/* Filtres compacts : tout / sans paroles (❌) / instrumentales (clé de sol) / à vérifier (badge) */}
-            <div className="flex gap-1.5 mb-3">
+            {/* Ordre : Tutti, + (ajouter), sans paroles, vérification, traductions, instrumentales.
+                La rangée défile toute seule sur le côté (sans faire glisser la page). */}
+            <div className="flex gap-1.5 mb-3 overflow-x-auto overscroll-x-contain -mx-4 px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {([
                 { id: 'all', label: <>Tutti</>, n: counts.all },
                 { id: 'miss', label: <span role="img" aria-label="Senza paroddi" className="text-sm leading-none">❌</span>, n: counts.miss },
-                { id: 'ins', label: <InstrumentalMark className="w-4 h-4" />, n: counts.ins },
                 { id: 'todo', label: <VerifiedBadge className="w-4 h-4" />, n: counts.todo },
                 { id: 'trad', label: <TranslationMark className="w-4 h-4" />, n: counts.trad },
-              ] as { id: SongFilter; label: JSX.Element; n: number }[]).map(f => (
-                <button key={f.id}
-                  onClick={() => { setFilter(filter === f.id ? 'all' : f.id); setRowLimit(100); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null) }}
-                  aria-label={f.id === 'trad' ? 'Senza traduzzioni' : f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
-                  className={`h-8 px-3 rounded-full border text-xs flex items-center gap-1.5 whitespace-nowrap transition-colors ${filter === f.id ? 'bg-accent border-accent text-white' : 'bg-card border-border text-text-muted'}`}>
-                  {f.label}
-                  <span className="opacity-75">{f.n}</span>
-                </button>
+                { id: 'ins', label: <InstrumentalMark className="w-4 h-4" />, n: counts.ins },
+              ] as { id: SongFilter; label: JSX.Element; n: number }[]).map((f, idx) => (
+                <Fragment key={f.id}>
+                  <button
+                    onClick={() => { setFilter(filter === f.id ? 'all' : f.id); setRowLimit(100); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null) }}
+                    aria-label={f.id === 'trad' ? 'Senza traduzzioni' : f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
+                    className={`h-8 px-3 rounded-full border text-xs flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 transition-colors ${filter === f.id ? 'bg-accent border-accent text-white' : 'bg-card border-border text-text-muted'}`}>
+                    {f.label}
+                    <span className="opacity-75">{f.n}</span>
+                  </button>
+                  {idx === 0 && (
+                    /* « + » : pas un filtre, ouvre la page pour ajouter des chansons */
+                    <button onClick={() => goToTab('add')} aria-label="Aghjunghja"
+                      className="h-8 w-8 rounded-full border border-dashed border-accent text-accent flex items-center justify-center flex-shrink-0">
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  )}
+                </Fragment>
               ))}
-              {/* « + » : pas un filtre, ouvre la page pour ajouter des chansons */}
-              <button onClick={() => goToTab('add')} aria-label="Aghjunghja"
-                className="h-8 w-8 rounded-full border border-dashed border-accent text-accent flex items-center justify-center flex-shrink-0">
-                <Plus className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-card border border-border mb-3">

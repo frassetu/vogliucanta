@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { Home, Music2, Heart, User, Trophy } from 'lucide-react'
 import { Tab } from '@/app/page'
 
@@ -16,9 +17,28 @@ const tabs = [
   { id: 'profile' as Tab, label: 'Prufilu', Icon: User },
 ]
 
+// Champs qui ouvrent le clavier (on exclut cases à cocher, boutons, etc.)
+const TEXT_TYPES = ['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date']
+const isTextField = (el: Element | null) =>
+  !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && TEXT_TYPES.indexOf((el as HTMLInputElement).type) > -1))
+
 export default function BottomNav({ activeTab, onChangeTab }: Props) {
+  // Sur iPhone, une barre « fixe » remonte au-dessus du clavier quand on fait défiler la page :
+  // on la masque tant que le clavier est ouvert.
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
+  useEffect(() => {
+    const update = () => setKeyboardOpen(isTextField(document.activeElement))
+    const onOut = () => setTimeout(update, 60)
+    document.addEventListener('focusin', update)
+    document.addEventListener('focusout', onOut)
+    return () => {
+      document.removeEventListener('focusin', update)
+      document.removeEventListener('focusout', onOut)
+    }
+  }, [])
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-surface border-t border-border z-50">
+    <nav className={`fixed bottom-0 left-0 right-0 bg-surface border-t border-border z-50 ${keyboardOpen ? 'hidden' : ''}`}>
       <div className="flex items-stretch max-w-lg mx-auto">
         {tabs.map(({ id, label, Icon }) => {
           const active = activeTab === id

@@ -96,6 +96,9 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
   return (
     <div
       className="fixed inset-x-0 top-0 bottom-0 bg-bg z-[70] flex flex-col"
+      // Les glissements ne doivent pas remonter à la page des paroles (qui change de chanson)
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
       style={vp ? { top: vp.top, height: vp.h, bottom: 'auto' } : undefined}>
       <div className="w-full max-w-lg mx-auto flex-1 flex flex-col min-h-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-border flex-shrink-0">

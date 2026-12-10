@@ -427,7 +427,8 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
       )}
 
       {modal === 'report' && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center p-4">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center p-4"
+          onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
           <div className="w-full max-w-lg bg-surface rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-auto">
 
             {modal === 'report' && (
