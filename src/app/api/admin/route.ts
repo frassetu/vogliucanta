@@ -37,7 +37,8 @@ export async function GET(req: NextRequest) {
     const artists = new Set(artistRows.map((r: any) => r.artiste)).size
     const { count: verified } = await supabase.from('chansons').select('*', { count: 'exact', head: true }).eq('verifiee', true)
     const { count: instrumental } = await supabase.from('chansons').select('*', { count: 'exact', head: true }).eq('instrumentale', true)
-    return NextResponse.json({ total, withLyrics, artists, verified: verified || 0, instrumental: instrumental || 0 })
+    const { count: translated } = await supabase.from('chansons').select('*', { count: 'exact', head: true }).not('traduction', 'is', null).neq('traduction', '')
+    return NextResponse.json({ translated: translated || 0, total, withLyrics, artists, verified: verified || 0, instrumental: instrumental || 0 })
   }
 
   // Date de dernière vérification de la discographie de chaque artiste (table « artistes_suivi »)

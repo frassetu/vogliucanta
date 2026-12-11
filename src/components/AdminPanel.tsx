@@ -79,7 +79,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [importStatus, setImportStatus] = useState<ImportStatus>({ state: 'idle' })
-  const [stats, setStats] = useState({ total: 0, withLyrics: 0, artists: 0, verified: 0, instrumental: 0 })
+  const [stats, setStats] = useState({ total: 0, withLyrics: 0, artists: 0, verified: 0, instrumental: 0, translated: 0 })
   const [artistSuggestions, setArtistSuggestions] = useState<string[]>([])
   const [albumSuggestions, setAlbumSuggestions] = useState<string[]>([])
   const [showArtistSug, setShowArtistSug] = useState(false)
@@ -189,7 +189,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     const res = await fetch('/api/admin?action=stats')
     if (res.ok) {
       const d = await res.json()
-      setStats({ total: d.total || 0, withLyrics: d.withLyrics || 0, artists: d.artists || 0, verified: d.verified || 0, instrumental: d.instrumental || 0 })
+      setStats({ total: d.total || 0, withLyrics: d.withLyrics || 0, artists: d.artists || 0, verified: d.verified || 0, instrumental: d.instrumental || 0, translated: d.translated || 0 })
     }
   }
 
@@ -791,6 +791,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             { label: 'Cù paroddi', value: doneCount, pct: pct(doneCount, stats.total), note: stats.instrumental > 0 ? `cumpresi ${stats.instrumental} instrumentali` : undefined, color: 'bg-green-500' },
             { label: 'Paroddi mancanti', value: missingCount, pct: Math.round((100 - pct(doneCount, stats.total)) * 10) / 10, color: 'bg-red-400' },
             { label: 'Paroddi verificati', value: stats.verified, pct: pct(stats.verified, stats.withLyrics), note: 'di i canzoni cù paroddi (senza l\'instrumentali)', color: 'bg-sky-500' },
+            { label: 'Traduzzioni', value: stats.translated, pct: pct(stats.translated, stats.withLyrics), note: 'di i canzoni cù paroddi', color: 'bg-blue-500' },
           ]
           return (
             <div className="space-y-3 pb-32">
@@ -1150,7 +1151,10 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                 .sort((a, b) => (a.annee || 9999) - (b.annee || 9999) || a.album.localeCompare(b.album))
               return (
                 <div className="space-y-2">
-                  {albums.map(({ album, count, annee }) => (
+                  {albums.map(({ album, count, annee }) => {
+                    // Compté sur toutes les chansons de l'album, quel que soit le filtre actif
+                    const missing = songs.filter(s => s.artiste === artSelArtist && (s.album || '') === album && !s.instrumentale && !hasLyr(s)).length
+                    return (
                     <button key={album}
                       onClick={() => { setArtSelAlbum(album || null); setArtView('songs') }}
                       className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left">
@@ -1159,11 +1163,12 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-text font-medium text-sm truncate">{annee ? `${annee} - ${album || 'Senza dischettu'}` : (album || 'Senza dischettu')}</p>
-                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}</p>
+                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}{missing > 0 && <span className="ml-2" aria-label="Paroddi mancanti">❌ {missing}</span>}</p>
                       </div>
                       <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
                     </button>
-                  ))}
+                    )
+                  })}
                 </div>
               )
             })()}
