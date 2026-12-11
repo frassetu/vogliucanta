@@ -346,7 +346,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
       const data: Song[] = await res.json()
       const fields = ['id', 'artiste', 'album', 'numero', 'titre', 'annee', 'paroles', 'traduction']
       const headerLabels: Record<string, string> = {
-        id: 'id', artiste: 'Artiste', album: 'Album', numero: 'Numero', titre: 'Titre', annee: 'Annee', paroles: 'Paroles', traduction: 'Traduction',
+        id: 'id', artiste: 'Artiste', album: 'Album', numero: 'Numero', titre: 'Titre', annee: 'Annee', paroles: 'Paroles', traduction: 'Traduzzioni',
       }
       const rows = data.map(s => {
         const row: Record<string, any> = {}
@@ -791,7 +791,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             { label: 'Cù paroddi', value: doneCount, pct: pct(doneCount, stats.total), note: stats.instrumental > 0 ? `cumpresi ${stats.instrumental} instrumentali` : undefined, color: 'bg-green-500' },
             { label: 'Paroddi mancanti', value: missingCount, pct: Math.round((100 - pct(doneCount, stats.total)) * 10) / 10, color: 'bg-red-400' },
             { label: 'Paroddi verificati', value: stats.verified, pct: pct(stats.verified, stats.withLyrics), note: 'di i canzoni cù paroddi (senza l\'instrumentali)', color: 'bg-sky-500' },
-            { label: 'Traduzzioni', value: stats.translated, pct: pct(stats.translated, stats.withLyrics), note: 'di i canzoni cù paroddi', color: 'bg-blue-500' },
+            { label: 'Traduzzioni', value: stats.translated, pct: pct(stats.translated, stats.withLyrics), note: 'di i canzoni cù paroddi', color: 'bg-yellow-400' },
           ]
           return (
             <div className="space-y-3 pb-32">
