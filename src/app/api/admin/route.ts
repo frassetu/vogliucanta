@@ -41,6 +41,14 @@ export async function GET(req: NextRequest) {
   }
 
   // Date de dernière vérification de la discographie de chaque artiste (table « artistes_suivi »)
+  // Historique : chansons supprimées ou dont les paroles ont été modifiées (table « chansons_historique »)
+  if (action === 'history') {
+    const { data, error } = await supabase.from('chansons_historique')
+      .select('hid,operation,change_le,ancien').order('change_le', { ascending: false }).limit(500)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json(data || [])
+  }
+
   if (action === 'artist-checks') {
     const { data, error } = await supabase.from('artistes_suivi').select('artiste,verifie_le')
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -173,6 +181,36 @@ export async function POST(req: NextRequest) {
   const body = await req.json()
   const { action, id, ...fields } = body
 
+  // Ripristinà : remet une chanson supprimée, ou l'ancienne version d'une chanson modifiée
+  if (action === 'restore') {
+    const hid = Number(fields.hid)
+    if (!hid) return NextResponse.json({ error: 'Historique manquant' }, { status: 400 })
+    const { data: h, error: e1 } = await supabase.from('chansons_historique').select('operation,ancien').eq('hid', hid).single()
+    if (e1 || !h) return NextResponse.json({ error: 'Entrée introuvable' }, { status: 404 })
+    const a: any = h.ancien || {}
+
+    if (h.operation === 'DELETE') {
+      const row: any = {}
+      for (const k of ['artiste', 'album', 'titre', 'annee', 'numero', 'paroles', 'traduction', 'instrumentale', 'verifiee', 'paroles_updated_at', 'view_count']) {
+        if (a[k] !== undefined) row[k] = a[k]
+      }
+      // D'abord avec l'ancien numéro (les anciens liens refonctionnent), sinon avec un nouveau numéro
+      let res: any = await supabase.from('chansons').insert({ id: a.id, ...row }).select().single()
+      if (res.error) res = await supabase.from('chansons').insert(row).select().single()
+      if (res.error) return NextResponse.json({ error: res.error.message }, { status: 500 })
+      waitUntil(pushUpsertToSheet(res.data as any))
+      return NextResponse.json({ ok: true, id: res.data.id })
+    }
+
+    // Modification : on remet l'ancienne version sur la chanson qui existe encore
+    const patch = { artiste: a.artiste, album: a.album ?? '', titre: a.titre, paroles: a.paroles ?? null, traduction: a.traduction ?? null }
+    const res: any = await supabase.from('chansons').update(patch).eq('id', a.id).select()
+    if (res.error) return NextResponse.json({ error: res.error.message }, { status: 500 })
+    if (!res.data || res.data.length === 0) return NextResponse.json({ error: "Cette chanson n'existe plus." }, { status: 404 })
+    waitUntil(pushUpsertToSheet(res.data[0] as any))
+    return NextResponse.json({ ok: true, id: a.id })
+  }
+
   if (action === 'artist-check') {
     const artiste = String(fields.artiste || '').trim()
     if (!artiste) return NextResponse.json({ error: 'Artiste manquant' }, { status: 400 })
@@ -230,6 +268,16 @@ export async function DELETE(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'No id' }, { status: 400 })
+
+  // Garde-fou : pas plus de 150 suppressions par heure (protège contre une session piratée ou une erreur de manipulation).
+  // Sans effet si la table d'historique n'existe pas encore.
+  const since = new Date(Date.now() - 3600 * 1000).toISOString()
+  const { count: recent } = await supabase.from('chansons_historique')
+    .select('*', { count: 'exact', head: true }).eq('operation', 'DELETE').gte('change_le', since)
+  if ((recent || 0) >= 150) {
+    return NextResponse.json({ error: 'Troppu suppressioni in una ora (150 massimu). Aspettate un pocu.' }, { status: 429 })
+  }
+
   const { error } = await supabase.from('chansons').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   waitUntil(pushDeleteToSheet(id))

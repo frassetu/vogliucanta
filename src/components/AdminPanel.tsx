@@ -19,7 +19,7 @@ interface Props {
   onClose: () => void
 }
 
-type AdminTab = 'stats' | 'browse' | 'add' | 'import'
+type AdminTab = 'stats' | 'browse' | 'add' | 'import' | 'history'
 type ArtView = 'artists' | 'albums' | 'songs'
 type SongFilter = 'all' | 'miss' | 'ins' | 'todo' | 'trad'
 
@@ -55,6 +55,13 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [dateEditor, setDateEditor] = useState<{ artiste: string; value: string } | null>(null)
   const [dateError, setDateError] = useState('')
   const [dateSaving, setDateSaving] = useState(false)
+  // Historique des chansons supprimées / modifiées (menu « Sguassati »)
+  const [history, setHistory] = useState<{ hid: number; operation: string; change_le: string; ancien: any }[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [historyMsg, setHistoryMsg] = useState('')
+  const [historyQuery, setHistoryQuery] = useState('')
+  const [restoringHid, setRestoringHid] = useState<number | null>(null)
   const [rowLimit, setRowLimit] = useState(100)
   const [artView, setArtView] = useState<ArtView>('artists')
   const letterRefs = useRef<Record<string, HTMLDivElement | null>>({})
@@ -115,6 +122,35 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     }
     setSongs(allData)
     setLoading(false)
+  }
+
+  const loadHistory = async () => {
+    setHistoryLoading(true); setHistoryError(''); setHistoryMsg('')
+    try {
+      const res = await fetch('/api/admin?action=history')
+      const d = await res.json()
+      if (!res.ok) { setHistoryError(d.error || 'Sbagliu'); setHistory([]) } else setHistory(d)
+    } catch (e: any) {
+      setHistoryError(e.message || 'Sbagliu di rete')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const restoreSong = async (hid: number) => {
+    setRestoringHid(hid); setHistoryMsg(''); setHistoryError('')
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'restore', hid }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) { setHistoryError(d.error || 'Sbagliu'); return }
+      setHistoryMsg('Canzona ripristinata ✓')
+      invalidateSongs(); loadSongs(); loadStats()
+    } finally {
+      setRestoringHid(null)
+    }
   }
 
   const loadChecks = async () => {
@@ -257,7 +293,12 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
 
   const handleBulkDelete = async () => {
     if (selectedIds.size === 0) return
-    if (!confirm(`Sguassà ${selectedIds.size} ${selectedIds.size > 1 ? 'canzoni' : 'canzona'} ? St'azzioni ùn si pò micca canciddà.`)) return
+    if (!confirm(`Sguassà ${selectedIds.size} ${selectedIds.size > 1 ? 'canzoni' : 'canzona'} ?`)) return
+    // À partir de 5 chansons, il faut taper un mot : impossible de supprimer en groupe par erreur
+    if (selectedIds.size >= 5) {
+      const word = window.prompt(`Pà sguassà ${selectedIds.size} canzoni, scrivite SGUASSÀ :`)
+      if (!word || normalize(word) !== 'sguassa') return
+    }
     setBulkDeleting(true)
     const results = await Promise.all(Array.from(selectedIds).map(id => fetch(`/api/admin?id=${id}`, { method: 'DELETE' })))
     setBulkDeleting(false)
@@ -389,6 +430,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     if (t !== 'add') resetForm()
     if (t === 'import') setImportStatus({ state: 'idle' })
     if (t === 'stats') loadStats()
+    if (t === 'history') { setHistoryQuery(''); loadHistory() }
     if (t === 'browse') { setSearch(''); setSelectedIds(new Set()); setByArtist(true); loadChecks(); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null); setRowLimit(100); loadSongs('') }
   }
 
@@ -667,6 +709,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     { id: 'stats', label: 'Statistichi', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'browse', label: 'Canzoni', icon: <Pencil className="w-4 h-4" /> },
     { id: 'import', label: 'Impurtà', icon: <Upload className="w-4 h-4" /> },
+    { id: 'history', label: 'Sguassati', icon: <Trash2 className="w-4 h-4" /> },
   ]
 
   return (
@@ -1181,6 +1224,62 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             {!loading && !byArtist && (search.trim() || filter !== 'all') && visibleSongs.length === 0 && (
               <p className="text-center text-muted py-10">Nisunu risultatu</p>
             )}
+          </div>
+        )}
+
+        {tab === 'history' && (
+          <div className="pb-32">
+            <p className="text-text-muted text-xs mb-3 leading-relaxed">
+              Quì trovate e canzoni sguassate o cù i paroddi cambiati. « Ripristinà » rimette a versione d'avanti.
+            </p>
+            <div className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-card border border-border mb-3">
+              <Search className="w-4 h-4 text-muted flex-shrink-0" />
+              <input value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)}
+                placeholder="Artistu o titulu…"
+                className="flex-1 bg-transparent text-text text-base outline-none placeholder:text-muted" />
+            </div>
+            {historyMsg && <p className="text-green-400 text-sm mb-3">{historyMsg}</p>}
+            {historyError && (
+              <p className="text-red-400 text-sm mb-3">
+                {historyError}{/chansons_historique|relation/i.test(historyError) ? ' — Lanciate u SQL « 05_historique » in Supabase.' : ''}
+              </p>
+            )}
+            {historyLoading && <div className="space-y-2">{[...Array(4)].map((_, i) => <div key={i} className="h-16 rounded-xl bg-card pulse" />)}</div>}
+            {!historyLoading && !historyError && (() => {
+              const tokens = normalize(historyQuery).split(/\s+/).filter(Boolean)
+              const list = history.filter(h => {
+                const hay = normalize(`${h.ancien?.artiste || ''} ${h.ancien?.titre || ''} ${h.ancien?.album || ''}`)
+                return tokens.every(t => hay.includes(t))
+              })
+              if (list.length === 0) return <p className="text-center text-muted py-10 text-sm">Nunda quì per avà.</p>
+              return (
+                <div className="space-y-2">
+                  {list.map(h => {
+                    const a = h.ancien || {}
+                    const del = h.operation === 'DELETE'
+                    const d = new Date(h.change_le)
+                    return (
+                      <div key={h.hid} className="flex items-center gap-3 p-3 rounded-xl bg-card">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-text text-sm font-medium truncate">{a.titre}</p>
+                          <p className="text-muted text-xs truncate">{a.artiste}{a.album ? ` · ${a.album}` : ''}</p>
+                          <p className="text-xs mt-0.5">
+                            <span className={del ? 'text-red-400' : 'text-orange-400'}>{del ? 'Sguassata' : 'Cambiata'}</span>
+                            <span className="text-muted"> · {d.toLocaleDateString('fr-FR')} {d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+                            <span className="text-muted"> · {a.paroles && String(a.paroles).trim() ? 'cù paroddi' : 'senza paroddi'}</span>
+                          </p>
+                        </div>
+                        <button onClick={() => restoreSong(h.hid)} disabled={restoringHid !== null}
+                          className="px-3 py-1.5 rounded-lg bg-accent/10 text-accent text-xs font-medium flex items-center gap-1.5 flex-shrink-0 disabled:opacity-50">
+                          {restoringHid === h.hid && <Loader className="w-3.5 h-3.5 animate-spin" />}
+                          Ripristinà
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })()}
           </div>
         )}
 
