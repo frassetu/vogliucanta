@@ -579,10 +579,22 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     let failed = false
     try {
       while (hasMore) {
-        const res = await fetch(`/api/admin?action=force-sync-sheet&offset=${offset}`)
-        const result = await res.json()
-        if (!res.ok || result.error) {
-          setForceSyncError(result.error || 'Arrori scunnisciutu')
+        // Chaque paquet est retenté jusqu'à 3 fois (le script Google peut être lent ou occupé)
+        let result: any = null
+        let lastError = ''
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await fetch(`/api/admin?action=force-sync-sheet&offset=${offset}`)
+            const r = await res.json()
+            if (res.ok && !r.error) { result = r; break }
+            lastError = r.error || 'Arrori scunnisciutu'
+          } catch (e: any) {
+            lastError = e.message || 'Sbagliu di rete'
+          }
+          await new Promise(resolve => setTimeout(resolve, 2000))
+        }
+        if (!result) {
+          setForceSyncError(`${lastError} (dopu ${offset} canzoni inviate)`)
           failed = true
           break
         }

@@ -5,6 +5,9 @@ import { importRows } from '@/lib/importChansons'
 import { checkAuth } from '@/lib/adminAuth'
 import { pushUpsertToSheet, pushDeleteToSheet } from '@/lib/pushToSheet'
 
+// La synchro avec le Google Sheet peut durer plus de 10 secondes par paquet : on autorise 60 s.
+export const maxDuration = 60
+
 export async function GET(req: NextRequest) {
   if (!checkAuth(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { searchParams } = new URL(req.url)
@@ -84,7 +87,7 @@ export async function GET(req: NextRequest) {
     if (!url || !secret) return NextResponse.json({ error: 'SHEET_PUSH_URL/SHEET_PUSH_SECRET non configurées' }, { status: 500 })
 
     const offset = parseInt(searchParams.get('offset') || '0')
-    const limit = 400
+    const limit = 200
     // Tri explicite obligatoire : sans lui, l'ordre des lignes entre deux
     // appels séparés (un par paquet) n'est pas garanti stable côté
     // PostgREST, et une chanson peut se retrouver entre deux paquets et
