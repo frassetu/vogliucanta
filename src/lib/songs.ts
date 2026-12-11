@@ -36,7 +36,10 @@ async function fetchAllSongs(): Promise<Song[]> {
       .select('*')
       .range(from, from + pageSize - 1)
       .order('artiste')
-    if (error || !data || data.length === 0) break
+      .order('id') // départage : sans lui, des chansons peuvent sauter entre deux paquets
+    // En cas d'erreur, on ne garde pas un catalogue incomplet en cache
+    if (error) { cache = null; break }
+    if (!data || data.length === 0) break
     all = all.concat(data)
     if (data.length < pageSize) break
     from += pageSize

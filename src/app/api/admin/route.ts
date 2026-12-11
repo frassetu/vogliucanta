@@ -236,7 +236,14 @@ export async function POST(req: NextRequest) {
       .maybeSingle()
     const hadLyrics = !!(existing?.paroles && String(existing.paroles).trim())
     const insertFields: any = { ...fields }
-    if (!hasLyrics) insertFields.paroles_updated_at = null
+    // Chanson déjà présente : un champ laissé vide dans « Ajouter » ne doit rien effacer.
+    if (existing) {
+      for (const k of ['paroles', 'traduction', 'annee', 'numero', 'instrumentale', 'verifiee']) {
+        const v = insertFields[k]
+        if (v === null || v === undefined || v === false || v === '') delete insertFields[k]
+      }
+    }
+    if (!hasLyrics) { if (!existing) insertFields.paroles_updated_at = null }
     else if (!hadLyrics) insertFields.paroles_updated_at = new Date().toISOString()
     const { data, error } = await supabase.from('chansons').upsert(insertFields, { onConflict: 'artiste,titre,album' }).select().single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })

@@ -106,7 +106,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
 
   const loadSongs = async (q?: string) => {
     setLoading(true)
-    let query = supabase.from('chansons').select('*').order('artiste')
+    let query = supabase.from('chansons').select('*').order('artiste').order('id')
 
     // Pas de filtre côté serveur : la recherche (sans accents ni apostrophes, comme dans Accolta)
     // se fait dans « visibleSongs », donc instantanément et sans nouvel appel réseau.
