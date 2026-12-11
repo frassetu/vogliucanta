@@ -344,9 +344,9 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     const res = await fetch('/api/admin?action=export')
     if (res.ok) {
       const data: Song[] = await res.json()
-      const fields = ['id', 'artiste', 'album', 'numero', 'titre', 'annee', 'paroles']
+      const fields = ['id', 'artiste', 'album', 'numero', 'titre', 'annee', 'paroles', 'traduction']
       const headerLabels: Record<string, string> = {
-        id: 'id', artiste: 'Artiste', album: 'Album', numero: 'Numero', titre: 'Titre', annee: 'Annee', paroles: 'Paroles',
+        id: 'id', artiste: 'Artiste', album: 'Album', numero: 'Numero', titre: 'Titre', annee: 'Annee', paroles: 'Paroles', traduction: 'Traduction',
       }
       const rows = data.map(s => {
         const row: Record<string, any> = {}
