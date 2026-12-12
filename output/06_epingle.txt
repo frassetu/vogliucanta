@@ -1,0 +1,5 @@
+-- À exécuter UNE SEULE FOIS dans Supabase > SQL Editor (avant de déployer le nouveau code)
+-- Permet d'épingler UNE chanson en haut de la page d'accueil (punaise orange).
+alter table chansons add column if not exists epinglee boolean not null default false;
+-- Garde-fou : une seule chanson épinglée à la fois
+create unique index if not exists chansons_une_seule_epinglee on chansons (epinglee) where epinglee;
