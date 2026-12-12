@@ -19,6 +19,7 @@ export type Song = {
   instrumentale?: boolean
   verifiee?: boolean
   traduction?: string | null
+  epinglee?: boolean
 }
 
 // Une chanson est « affichable » si elle a des paroles OU si c'est une instrumentale.
