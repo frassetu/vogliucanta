@@ -22,11 +22,12 @@ export default function Top100Tab({ favorites, onSelectSong, onToggleFavorite }:
         .from('chansons')
         .select('*')
         .gt('view_count', 0)
-        .or('instrumentale.eq.true,paroles.not.is.null')
+        .not('paroles', 'is', null)
+        .or('instrumentale.is.null,instrumentale.eq.false')
         .order('view_count', { ascending: false })
         .limit(150)
       if (data) {
-        setSongs(data.filter(hasContent).slice(0, 100).map(song => ({ song, count: song.view_count || 0 })))
+        setSongs(data.filter(song => hasContent(song) && !song.instrumentale).slice(0, 100).map(song => ({ song, count: song.view_count || 0 })))
       }
       setLoading(false)
     }
