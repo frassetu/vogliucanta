@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Pin } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
 import SongCard from './SongCard'
 import { useSongsVersion } from '@/hooks/useSongsVersion'
@@ -16,7 +15,7 @@ interface Props {
 
 export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavorite, onGoToSearch }: Props) {
   const [recent, setRecent] = useState<Song[]>([])
-  const [pinned, setPinned] = useState<Song | null>(null)
+  const [pinned, setPinned] = useState<Song[]>([])
   const [loading, setLoading] = useState(true)
   const songsVersion = useSongsVersion()
 
@@ -37,8 +36,8 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
       const merged = Array.from(all.values()).sort((x, y) => when(y) - when(x)).slice(0, 20)
       if (byLyrics.data || byCreated.data) setRecent(merged)
       // Chanson épinglée (sans effet tant que la colonne n'existe pas encore dans Supabase)
-      const pin = await supabase.from('chansons').select('*').eq('epinglee', true).limit(1)
-      setPinned(!pin.error && pin.data && pin.data.length ? (pin.data[0] as Song) : null)
+      const pin = await supabase.from('chansons').select('*').eq('epinglee', true)
+      setPinned(!pin.error && pin.data ? (pin.data as Song[]).sort((x, y) => when(y) - when(x)) : [])
       setLoading(false)
     }
     load()
@@ -48,6 +47,9 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
     if (!iso) return ''
     return new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
   }
+
+  // Les chansons épinglées passent en tête, dans la même liste (sans doublon)
+  const list = [...pinned, ...recent.filter(s => !pinned.some(p => p.id === s.id))]
 
   return (
     <div className="px-4 pb-32 max-w-lg mx-auto">
@@ -71,35 +73,20 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
         </div>
       ) : (
         <section>
-          {pinned && (
-            <div className="mb-5">
-              <p className="text-sm font-semibold text-accent mb-2 flex items-center gap-1.5">
-                <Pin className="w-4 h-4 fill-accent" aria-hidden="true" />
-                Appuntata
-              </p>
-              <SongCard
-                isAdmin={isAdmin}
-                song={pinned}
-                isFavorite={favorites.includes(pinned.id)}
-                onSelect={() => onSelectSong(pinned, [pinned])}
-                onToggleFavorite={() => onToggleFavorite(pinned.id)}
-              />
-            </div>
-          )}
           <p className="text-sm font-semibold text-accent mb-3">
             Paroddi novi{recent[0] ? ` · aghjurnatu u ${formatDate(recent[0].paroles_updated_at || recent[0].created_at)}` : ''}
           </p>
           <div className="space-y-2">
-            {recent.length === 0 ? (
+            {list.length === 0 ? (
               <p className="text-text-muted text-sm py-4 text-center">Nisuna canzona</p>
             ) : (
-              recent.map(song => (
+              list.map(song => (
                 <SongCard
  isAdmin={isAdmin}
                   key={song.id}
                   song={song}
                   isFavorite={favorites.includes(song.id)}
-                  onSelect={() => onSelectSong(song, recent)}
+                  onSelect={() => onSelectSong(song, list)}
                   onToggleFavorite={() => onToggleFavorite(song.id)}
                 />
               ))

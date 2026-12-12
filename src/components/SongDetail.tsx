@@ -354,6 +354,7 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
           </div>
           {currentSong.instrumentale && <InstrumentalMark className="w-5 h-5" />}
           {!currentSong.instrumentale && hasTranslation(currentSong) && <TranslationMark className="w-5 h-5" />}
+          {currentSong.epinglee && <Pin className="w-5 h-5 flex-shrink-0 text-accent fill-accent" aria-label="Appuntata" />}
           <button onClick={onToggleFavorite} className="p-1 flex-shrink-0">
             <Heart className={`w-5 h-5 ${isFavorite ? 'text-red-500 fill-red-500' : 'text-muted'}`} />
           </button>

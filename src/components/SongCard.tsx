@@ -1,6 +1,6 @@
 'use client'
 
-import { Heart } from 'lucide-react'
+import { Heart, Pin } from 'lucide-react'
 import { Song, hasContent, hasTranslation } from '@/lib/supabase'
 import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
@@ -61,6 +61,7 @@ export default function SongCard({ song, isFavorite, onSelect, onToggleFavorite,
       )}
       {song.instrumentale && <InstrumentalMark className="w-4 h-4" />}
       {!song.instrumentale && hasTranslation(song) && <TranslationMark />}
+      {song.epinglee && <Pin className="w-4 h-4 flex-shrink-0 text-accent fill-accent" aria-label="Appuntata" />}
       <button
         onClick={e => { e.stopPropagation(); onToggleFavorite() }}
         className="p-1 flex-shrink-0"
