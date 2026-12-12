@@ -1,1 +1,85 @@
-if(!self.define){let e,s={};const n=(n,a)=>(n=new URL(n+".js",a).href,s[n]||new Promise(s=>{if("document"in self){const e=document.createElement("script");e.src=n,e.onload=s,document.head.appendChild(e)}else e=n,importScripts(n),s()}).then(()=>{let e=s[n];if(!e)throw new Error(`Module ${n} didn’t register its module`);return e}));self.define=(a,t)=>{const i=e||("document"in self?document.currentScript.src:"")||location.href;if(s[i])return;let c={};const r=e=>n(e,i),o={module:{uri:i},exports:c,require:r};s[i]=Promise.all(a.map(e=>o[e]||r(e))).then(e=>(t(...e),c))}}define(["./workbox-4754cb34"],function(e){"use strict";importScripts(),self.skipWaiting(),e.clientsClaim(),e.precacheAndRoute([{url:"/_next/app-build-manifest.json",revision:"1195dfe8bac3f62c8005f3dfa823bcd4"},{url:"/_next/static/a66AejSr0y1rt0PX_4YBb/_buildManifest.js",revision:"2ec694eb52ae4f523f265a46bae4d768"},{url:"/_next/static/a66AejSr0y1rt0PX_4YBb/_ssgManifest.js",revision:"b6652df95db52feb4daf4eca35380933"},{url:"/_next/static/chunks/2170a4aa.6c7863bf2a70a855.js",revision:"6c7863bf2a70a855"},{url:"/_next/static/chunks/23-b66f946dd923f590.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/44530001-d85e2a39e6dbc43a.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/591-973416ab0a982c5a.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/919.07c6b8536b715587.js",revision:"07c6b8536b715587"},{url:"/_next/static/chunks/app/_not-found/page-1adabd133fb446fa.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/app/layout-7c66985ba3d9674b.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/app/page-02ce2c3baa54cd82.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/fd9d1056-0eb575322ff5015c.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/framework-f66176bb897dc684.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/main-45896c0ad8c46243.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/main-app-973a3b799e5fccb4.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/pages/_app-6a626577ffa902a4.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/pages/_error-1be831200e60c5c0.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/chunks/polyfills-78c92fac7aa8fdd8.js",revision:"79330112775102f91e1010318bae2bd3"},{url:"/_next/static/chunks/webpack-2d46f6d201021783.js",revision:"a66AejSr0y1rt0PX_4YBb"},{url:"/_next/static/css/7e3ae0592ea8db98.css",revision:"7e3ae0592ea8db98"},{url:"/icon-192.png",revision:"0b88d02b6809de2a32d7330a47f09404"},{url:"/icon-512.png",revision:"0b88d02b6809de2a32d7330a47f09404"},{url:"/icon.svg",revision:"a580ddd598fc8562195d790d3c20bf4e"},{url:"/manifest.json",revision:"94e35fb8fe6ce9eb27846620d792f6a0"}],{ignoreURLParametersMatching:[]}),e.cleanupOutdatedCaches(),e.registerRoute("/",new e.NetworkFirst({cacheName:"start-url",plugins:[{cacheWillUpdate:async({request:e,response:s,event:n,state:a})=>s&&"opaqueredirect"===s.type?new Response(s.body,{status:200,statusText:"OK",headers:s.headers}):s}]}),"GET"),e.registerRoute(/^https:\/\/fonts\.(?:gstatic)\.com\/.*/i,new e.CacheFirst({cacheName:"google-fonts-webfonts",plugins:[new e.ExpirationPlugin({maxEntries:4,maxAgeSeconds:31536e3})]}),"GET"),e.registerRoute(/^https:\/\/fonts\.(?:googleapis)\.com\/.*/i,new e.StaleWhileRevalidate({cacheName:"google-fonts-stylesheets",plugins:[new e.ExpirationPlugin({maxEntries:4,maxAgeSeconds:604800})]}),"GET"),e.registerRoute(/\.(?:eot|otf|ttc|ttf|woff|woff2|font.css)$/i,new e.StaleWhileRevalidate({cacheName:"static-font-assets",plugins:[new e.ExpirationPlugin({maxEntries:4,maxAgeSeconds:604800})]}),"GET"),e.registerRoute(/\.(?:jpg|jpeg|gif|png|svg|ico|webp)$/i,new e.StaleWhileRevalidate({cacheName:"static-image-assets",plugins:[new e.ExpirationPlugin({maxEntries:64,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(/\/_next\/image\?url=.+$/i,new e.StaleWhileRevalidate({cacheName:"next-image",plugins:[new e.ExpirationPlugin({maxEntries:64,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(/\.(?:mp3|wav|ogg)$/i,new e.CacheFirst({cacheName:"static-audio-assets",plugins:[new e.RangeRequestsPlugin,new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(/\.(?:mp4)$/i,new e.CacheFirst({cacheName:"static-video-assets",plugins:[new e.RangeRequestsPlugin,new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(/\.(?:js)$/i,new e.StaleWhileRevalidate({cacheName:"static-js-assets",plugins:[new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(/\.(?:css|less)$/i,new e.StaleWhileRevalidate({cacheName:"static-style-assets",plugins:[new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(/\/_next\/data\/.+\/.+\.json$/i,new e.StaleWhileRevalidate({cacheName:"next-data",plugins:[new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(/\.(?:json|xml|csv)$/i,new e.NetworkFirst({cacheName:"static-data-assets",plugins:[new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(({url:e})=>{if(!(self.origin===e.origin))return!1;const s=e.pathname;return!s.startsWith("/api/auth/")&&!!s.startsWith("/api/")},new e.NetworkFirst({cacheName:"apis",networkTimeoutSeconds:10,plugins:[new e.ExpirationPlugin({maxEntries:16,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(({url:e})=>{if(!(self.origin===e.origin))return!1;return!e.pathname.startsWith("/api/")},new e.NetworkFirst({cacheName:"others",networkTimeoutSeconds:10,plugins:[new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:86400})]}),"GET"),e.registerRoute(({url:e})=>!(self.origin===e.origin),new e.NetworkFirst({cacheName:"cross-origin",networkTimeoutSeconds:10,plugins:[new e.ExpirationPlugin({maxEntries:32,maxAgeSeconds:3600})]}),"GET")});
+/* Service worker écrit à la main (remplace next-pwa).
+   - Page d'accueil + fichiers de l'appli gardés en cache dès la première ouverture avec du réseau
+   - Sans réseau : l'appli s'ouvre toujours depuis le cache (jamais la page d'erreur de Safari)
+   - Les données (chansons) ne passent pas ici : elles sont gardées par l'appli dans IndexedDB */
+const PAGES = 'vc-pages-v1'
+const STATIC = 'vc-static-v1'
+const KEEP = [PAGES, STATIC]
+
+async function trim(cacheName, max) {
+  const cache = await caches.open(cacheName)
+  const keys = await cache.keys()
+  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i])
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    try {
+      const res = await fetch('/', { cache: 'reload' })
+      if (res.ok) {
+        const html = await res.clone().text()
+        const pages = await caches.open(PAGES)
+        await pages.put('/', res)
+        // Tous les fichiers (JS/CSS/polices) cités par la page : copiés tout de suite pour le mode hors ligne
+        const urls = new Set(['/manifest.json', '/icon-192.png', '/icon-512.png', '/icon.svg', '/apple-touch-icon.png', '/favicon.ico'])
+        const re = /static\/(?:chunks|css|media)\/[^"'\s\\)>]+?\.(?:js|css|woff2?)(?=["'\s\\)>?]|$)/g
+        for (const m of html.matchAll(re)) urls.add('/_next/' + m[0])
+        const st = await caches.open(STATIC)
+        await Promise.all([...urls].map(u => st.add(u).catch(() => {})))
+      }
+    } catch (e) { /* installation hors ligne : on continue, le cache se remplira à l'usage */ }
+    await self.skipWaiting()
+  })())
+})
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    // Supprime les anciens caches (ceux de next-pwa / workbox)
+    const names = await caches.keys()
+    await Promise.all(names.filter(n => !KEEP.includes(n)).map(n => caches.delete(n)))
+    await self.clients.claim()
+  })())
+})
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))])
+}
+
+async function navigate(req) {
+  const pages = await caches.open(PAGES)
+  const key = new URL(req.url).pathname
+  try {
+    const res = await withTimeout(fetch(req), 4000)
+    if (res.ok) { pages.put(key, res.clone()).then(() => trim(PAGES, 40)) }
+    return res
+  } catch (e) {
+    return (await pages.match(key)) || (await pages.match('/')) || Response.error()
+  }
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(STATIC)
+  const hit = await cache.match(req)
+  if (hit) return hit
+  const res = await fetch(req)
+  if (res.ok) { cache.put(req, res.clone()).then(() => trim(STATIC, 300)) }
+  return res
+}
+
+async function staleWhileRevalidate(req) {
+  const cache = await caches.open(STATIC)
+  const hit = await cache.match(req)
+  const net = fetch(req).then(res => { if (res.ok) cache.put(req, res.clone()); return res }).catch(() => null)
+  return hit || (await net) || Response.error()
+}
+
+self.addEventListener('fetch', event => {
+  const req = event.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return        // Supabase, polices Google… : non touchés
+  if (url.pathname.startsWith('/api/')) return           // l'API reste toujours en direct
+  if (req.mode === 'navigate') { event.respondWith(navigate(req)); return }
+  if (url.pathname.startsWith('/_next/static/')) { event.respondWith(cacheFirst(req)); return }
+  if (/\.(?:png|svg|ico|jpg|jpeg|webp|woff2?|json)$/i.test(url.pathname)) { event.respondWith(staleWhileRevalidate(req)) }
+})
