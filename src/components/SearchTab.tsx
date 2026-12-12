@@ -138,7 +138,7 @@ export default function SearchTab({ isAdmin, favorites, onSelectSong, onToggleFa
           ref={inputRef}
           value={query}
           onChange={e => setQuery(e.target.value)}
-          placeholder="Artistu, titulu, dischettu, paroddi…"
+          placeholder="Ricircà un artistu, un titulu o una parodda"
           className="flex-1 bg-transparent text-text text-sm outline-none placeholder:text-muted"
         />
         {query && (

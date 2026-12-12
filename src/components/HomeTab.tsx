@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { Pin } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
 import SongCard from './SongCard'
 import { useSongsVersion } from '@/hooks/useSongsVersion'
@@ -15,6 +16,7 @@ interface Props {
 
 export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavorite, onGoToSearch }: Props) {
   const [recent, setRecent] = useState<Song[]>([])
+  const [pinned, setPinned] = useState<Song | null>(null)
   const [loading, setLoading] = useState(true)
   const songsVersion = useSongsVersion()
 
@@ -34,6 +36,9 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
       const when = (x: Song) => new Date(x.paroles_updated_at || x.created_at).getTime()
       const merged = Array.from(all.values()).sort((x, y) => when(y) - when(x)).slice(0, 20)
       if (byLyrics.data || byCreated.data) setRecent(merged)
+      // Chanson épinglée (sans effet tant que la colonne n'existe pas encore dans Supabase)
+      const pin = await supabase.from('chansons').select('*').eq('epinglee', true).limit(1)
+      setPinned(!pin.error && pin.data && pin.data.length ? (pin.data[0] as Song) : null)
       setLoading(false)
     }
     load()
@@ -56,7 +61,7 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
           <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
-          Ricercà un artista, un titulu, una parola…
+          Ricircà un artistu, un titulu o una parodda
         </button>
       </div>
 
@@ -66,7 +71,22 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
         </div>
       ) : (
         <section>
-          <p className="text-xs text-muted mb-3">
+          {pinned && (
+            <div className="mb-5">
+              <p className="text-sm font-semibold text-accent mb-2 flex items-center gap-1.5">
+                <Pin className="w-4 h-4 fill-accent" aria-hidden="true" />
+                Appuntata
+              </p>
+              <SongCard
+                isAdmin={isAdmin}
+                song={pinned}
+                isFavorite={favorites.includes(pinned.id)}
+                onSelect={() => onSelectSong(pinned, [pinned])}
+                onToggleFavorite={() => onToggleFavorite(pinned.id)}
+              />
+            </div>
+          )}
+          <p className="text-sm font-semibold text-accent mb-3">
             Paroddi novi{recent[0] ? ` · aghjurnatu u ${formatDate(recent[0].paroles_updated_at || recent[0].created_at)}` : ''}
           </p>
           <div className="space-y-2">

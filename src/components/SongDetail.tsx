@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, Fragment, type ReactNode } from 'react'
-import { ChevronLeft, Heart, Music, Flag, Share2, Pencil, Trash2, Loader, Check } from 'lucide-react'
+import { ChevronLeft, Heart, Music, Flag, Share2, Pencil, Trash2, Loader, Check, Pin } from 'lucide-react'
 import TopBar from './TopBar'
 import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
@@ -266,6 +266,19 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
     }
   }
 
+  const [pinning, setPinning] = useState(false)
+  const handleTogglePin = async () => {
+    setPinning(true)
+    const next = !currentSong.epinglee
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'pin', id: song.id, pinned: next }),
+    })
+    setPinning(false)
+    if (res.ok) { setCurrentSong({ ...currentSong, epinglee: next }); invalidateSongs() }
+  }
+
   const handleDelete = async () => {
     if (!confirm(`Sguassà "${song.titre}" ?`)) return
     setDeleting(true)
@@ -361,6 +374,10 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
               <button onClick={handleShare} aria-label="Sparta" title="Sparta"
                 className="w-9 h-9 flex items-center justify-center rounded-lg bg-card text-text-muted">
                 {shareFeedback ? <Check className="w-4 h-4 text-accent" /> : <Share2 className="w-4 h-4" />}
+              </button>
+              <button onClick={handleTogglePin} disabled={pinning} aria-label="Appuntà" title="Appuntà"
+                className={`w-9 h-9 flex items-center justify-center rounded-lg ${currentSong.epinglee ? 'bg-accent text-white' : 'bg-accent/10 text-accent'}`}>
+                {pinning ? <Loader className="w-4 h-4 animate-spin" /> : <Pin className={`w-4 h-4 ${currentSong.epinglee ? 'fill-white' : ''}`} />}
               </button>
               <button onClick={() => { setModal('edit'); setSaveError('') }} aria-label="Scambià" title="Scambià"
                 className="w-9 h-9 flex items-center justify-center rounded-lg bg-accent/10 text-accent">
