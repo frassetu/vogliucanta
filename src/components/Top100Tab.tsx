@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Trophy } from 'lucide-react'
 import { supabase, Song, hasContent } from '@/lib/supabase'
 import SongCard from './SongCard'
+import { getAllSongs } from '@/lib/songs'
 
 interface Props {
   favorites: number[]
@@ -18,17 +19,30 @@ export default function Top100Tab({ favorites, onSelectSong, onToggleFavorite }:
   useEffect(() => {
     const load = async () => {
       setLoading(true)
-      const { data } = await supabase
-        .from('chansons')
-        .select('*')
-        .gt('view_count', 0)
-        .not('paroles', 'is', null)
-        .or('instrumentale.is.null,instrumentale.eq.false')
-        .order('view_count', { ascending: false })
-        .limit(150)
-      if (data) {
-        setSongs(data.filter(song => hasContent(song) && !song.instrumentale).slice(0, 100).map(song => ({ song, count: song.view_count || 0 })))
+      const toRows = (list: Song[]) => list
+        .filter(song => hasContent(song) && !song.instrumentale)
+        .slice(0, 100)
+        .map(song => ({ song, count: song.view_count || 0 }))
+      let rows: { song: Song; count: number }[] | null = null
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        try {
+          const { data, error } = await supabase
+            .from('chansons')
+            .select('*')
+            .gt('view_count', 0)
+            .not('paroles', 'is', null)
+            .or('instrumentale.is.null,instrumentale.eq.false')
+            .order('view_count', { ascending: false })
+            .limit(150)
+          if (!error && data) rows = toRows(data)
+        } catch { /* réseau KO : copie locale */ }
       }
+      if (!rows) {
+        // Sans réseau : classement d'après la copie du catalogue gardée sur le téléphone (nombre de vues de la dernière synchro)
+        const catalogue = await getAllSongs()
+        rows = toRows(catalogue.filter(s => (s.view_count || 0) > 0).sort((x, y) => (y.view_count || 0) - (x.view_count || 0)))
+      }
+      setSongs(rows)
       setLoading(false)
     }
     load()

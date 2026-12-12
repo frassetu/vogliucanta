@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { supabase, Song } from '@/lib/supabase'
 import SongCard from './SongCard'
 import { useSongsVersion } from '@/hooks/useSongsVersion'
+import { getAllSongs } from '@/lib/songs'
 
 interface Props {
   isAdmin?: boolean
@@ -21,23 +22,37 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
 
   useEffect(() => {
     const load = async () => {
-      // Premier chargement seulement : les rechargements suivants se font en silence.
+      const when = (x: Song) => new Date(x.paroles_updated_at || x.created_at).getTime()
+      let done = false
+      // Avec du réseau : deux petites requêtes (affichage rapide).
       // Récents = paroles AJOUTÉES (date d'ajout des paroles, ou à défaut date de création de la chanson).
       // On croise deux classements pour ne rater ni les chansons importées (sans date de paroles)
       // ni celles dont on a ajouté les paroles plus tard.
-      const base = () => supabase.from('chansons').select('*').not('paroles', 'is', null).neq('paroles', '')
-      const [byLyrics, byCreated] = await Promise.all([
-        base().not('paroles_updated_at', 'is', null).order('paroles_updated_at', { ascending: false }).limit(40),
-        base().order('created_at', { ascending: false }).limit(40),
-      ])
-      const all = new Map<number, Song>()
-      for (const song of [...(byLyrics.data || []), ...(byCreated.data || [])] as Song[]) all.set(song.id, song)
-      const when = (x: Song) => new Date(x.paroles_updated_at || x.created_at).getTime()
-      const merged = Array.from(all.values()).sort((x, y) => when(y) - when(x)).slice(0, 20)
-      if (byLyrics.data || byCreated.data) setRecent(merged)
-      // Chanson épinglée (sans effet tant que la colonne n'existe pas encore dans Supabase)
-      const pin = await supabase.from('chansons').select('*').eq('epinglee', true)
-      setPinned(!pin.error && pin.data ? (pin.data as Song[]).sort((x, y) => when(y) - when(x)) : [])
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        try {
+          const base = () => supabase.from('chansons').select('*').not('paroles', 'is', null).neq('paroles', '')
+          const [byLyrics, byCreated] = await Promise.all([
+            base().not('paroles_updated_at', 'is', null).order('paroles_updated_at', { ascending: false }).limit(40),
+            base().order('created_at', { ascending: false }).limit(40),
+          ])
+          if (!byLyrics.error && !byCreated.error) {
+            const all = new Map<number, Song>()
+            for (const song of [...(byLyrics.data || []), ...(byCreated.data || [])] as Song[]) all.set(song.id, song)
+            setRecent(Array.from(all.values()).sort((x, y) => when(y) - when(x)).slice(0, 20))
+            // Chansons épinglées (sans effet tant que la colonne n'existe pas encore dans Supabase)
+            const pin = await supabase.from('chansons').select('*').eq('epinglee', true)
+            setPinned(!pin.error && pin.data ? (pin.data as Song[]).sort((x, y) => when(y) - when(x)) : [])
+            done = true
+          }
+        } catch { /* réseau KO : on retombe sur la copie locale */ }
+      }
+      // Sans réseau : on prend tout dans la copie du catalogue gardée sur le téléphone
+      if (!done) {
+        const catalogue = await getAllSongs()
+        const withLyrics = catalogue.filter(s => s.paroles && s.paroles.trim() !== '')
+        setRecent([...withLyrics].sort((x, y) => when(y) - when(x)).slice(0, 20))
+        setPinned(catalogue.filter(s => s.epinglee).sort((x, y) => when(y) - when(x)))
+      }
       setLoading(false)
     }
     load()
