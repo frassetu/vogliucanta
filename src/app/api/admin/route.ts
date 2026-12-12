@@ -252,6 +252,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true })
   }
 
+  if (action === 'pin') {
+    // Une seule chanson épinglée : on retire l'ancienne avant de poser la nouvelle
+    const pinned = fields.pinned !== false
+    if (pinned) {
+      const r0 = await supabase.from('chansons').update({ epinglee: false }).eq('epinglee', true)
+      if (r0.error) return NextResponse.json({ error: r0.error.message }, { status: 500 })
+    }
+    const { error } = await supabase.from('chansons').update({ epinglee: pinned }).eq('id', id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ ok: true })
+  }
+
   if (action === 'update') {
     // paroles_updated_at = date d'AJOUT des paroles (c'est elle qui alimente « Récents »).
     // Elle est posée quand une chanson sans paroles en reçoit, effacée si on les supprime,
