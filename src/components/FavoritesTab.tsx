@@ -8,11 +8,12 @@ import SongCard from './SongCard'
 
 interface Props {
   favorites: number[]
+  isAdmin?: boolean
   onSelectSong: (s: Song, playlist?: Song[]) => void
   onToggleFavorite: (id: number) => void
 }
 
-export default function FavoritesTab({ favorites, onSelectSong, onToggleFavorite }: Props) {
+export default function FavoritesTab({ favorites, isAdmin, onSelectSong, onToggleFavorite }: Props) {
   const [songs, setSongs] = useState<Song[]>([])
   const [loading, setLoading] = useState(true)
   const songsVersion = useSongsVersion()
@@ -61,6 +62,7 @@ export default function FavoritesTab({ favorites, onSelectSong, onToggleFavorite
         <div className="space-y-2 fade-in">
           {songs.map(song => (
             <SongCard
+              isAdmin={isAdmin}
               key={song.id}
               song={song}
               isFavorite={true}

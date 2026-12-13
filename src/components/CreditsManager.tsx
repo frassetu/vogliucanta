@@ -62,12 +62,12 @@ export default function CreditsManager({ songs, onChanged }: { songs: Song[]; on
                     disabled={busy || !newName.trim() || newName.trim() === n.nom}
                     className="flex-1 py-2.5 rounded-lg accent-gradient text-white text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2">
                     {busy && <Loader className="w-4 h-4 animate-spin" />}
-                    Rinuminà
+                    Rinumà
                   </button>
                   <button onClick={() => { if (confirm(`Caccià « ${n.nom} » da tutte e canzoni ?`)) call({ action: 'removeCredit', from: n.nom }) }}
                     disabled={busy}
                     className="px-4 py-2.5 rounded-lg bg-red-500/10 text-red-400 text-sm font-medium disabled:opacity-40">
-                    Caccià da tutte
+                    Caccià da partuttu
                   </button>
                 </div>
               </div>

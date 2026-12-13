@@ -5,20 +5,22 @@ import { Trophy } from 'lucide-react'
 import { supabase, Song, hasContent } from '@/lib/supabase'
 import SongCard from './SongCard'
 import { getAllSongs } from '@/lib/songs'
+import { useSongsVersion } from '@/hooks/useSongsVersion'
 
 interface Props {
   favorites: number[]
+  isAdmin?: boolean
   onSelectSong: (s: Song, playlist?: Song[]) => void
   onToggleFavorite: (id: number) => void
 }
 
-export default function Top100Tab({ favorites, onSelectSong, onToggleFavorite }: Props) {
+export default function Top100Tab({ favorites, isAdmin, onSelectSong, onToggleFavorite }: Props) {
   const [songs, setSongs] = useState<{ song: Song; count: number }[]>([])
   const [loading, setLoading] = useState(true)
+  const songsVersion = useSongsVersion()
 
   useEffect(() => {
     const load = async () => {
-      setLoading(true)
       const toRows = (list: Song[]) => list
         .filter(song => hasContent(song) && !song.instrumentale)
         .slice(0, 100)
@@ -46,7 +48,7 @@ export default function Top100Tab({ favorites, onSelectSong, onToggleFavorite }:
       setLoading(false)
     }
     load()
-  }, [])
+  }, [songsVersion])
 
   const playlist = songs.map(s => s.song)
 
@@ -66,6 +68,7 @@ export default function Top100Tab({ favorites, onSelectSong, onToggleFavorite }:
           <div className="space-y-2">
             {songs.map(({ song, count }, i) => (
               <SongCard
+                isAdmin={isAdmin}
                 key={song.id}
                 song={song}
                 rank={i + 1}

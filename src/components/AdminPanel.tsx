@@ -24,6 +24,7 @@ interface Props {
   onLogin: () => void
   onLogout: () => void
   onClose: () => void
+  refreshTick?: number
 }
 
 type AdminTab = 'stats' | 'browse' | 'add' | 'import' | 'history' | 'credits'
@@ -52,7 +53,7 @@ const matchFilter = (s: Song, f: SongFilter) =>
 
 const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', traduction: '', instrumentale: false, verifiee: false, credits: [] as Credit[] }
 
-export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Props) {
+export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refreshTick }: Props) {
   const [tab, setTab] = useState<AdminTab>('browse')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bulkRows, setBulkRows] = useState('5')
@@ -113,6 +114,14 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   useEffect(() => {
     if (isAdmin) { loadSongs(); loadStats(); loadChecks() }
   }, [isAdmin])
+
+  // Rafraîchissement en tirant vers le bas : recharge ce que l'onglet affiche
+  useEffect(() => {
+    if (!refreshTick || !isAdmin) return
+    if (tab === 'stats') loadStats()
+    else if (tab === 'history') loadHistory()
+    else { loadSongs(search); loadChecks() }
+  }, [refreshTick])
 
   const loadSongs = async (q?: string) => {
     setLoading(true)
@@ -222,6 +231,30 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     cred: songs.filter(s => matchFilter(s, 'cred')).length,
   }), [songs])
   const knownNames = useMemo(() => knownCreditNames(songs), [songs])
+
+  // Artistes / albums « complets » : toutes les chansons avec paroles ont leur traduction, toutes ont leurs fonti
+  const completion = useMemo(() => {
+    const calc = (list: Song[]) => {
+      const eligible = list.filter(s => !s.instrumentale && hasLyr(s))
+      return {
+        trad: eligible.length > 0 && eligible.every(s => !!(s.traduction && s.traduction.trim())),
+        cred: list.length > 0 && list.every(s => hasCredits(s)),
+      }
+    }
+    const byArt = new Map<string, Song[]>()
+    const byAlb = new Map<string, Song[]>()
+    for (const s of songs) {
+      const ka = s.artiste
+      const kb = `${s.artiste}||${s.album || ''}`
+      byArt.set(ka, [...(byArt.get(ka) || []), s])
+      byAlb.set(kb, [...(byAlb.get(kb) || []), s])
+    }
+    const art = new Map<string, { trad: boolean; cred: boolean }>()
+    const alb = new Map<string, { trad: boolean; cred: boolean }>()
+    byArt.forEach((l, k) => art.set(k, calc(l)))
+    byAlb.forEach((l, k) => alb.set(k, calc(l)))
+    return { art, alb }
+  }, [songs])
   // Année d'un album = la plus petite année trouvée sur ses chansons (même ordre que dans Artisti).
   const albumYears = useMemo(() => {
     const m = new Map<string, number>()
@@ -1143,6 +1176,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                                     </button>
                                   )}
                                   {info && info.missing > 0 && <MissingMark count={info.missing} label="Paroddi mancanti" />}
+                                  {completion.art.get(name)?.trad && <TranslationMark />}
+                                  {completion.art.get(name)?.cred && <CreditsMark />}
                                 </p>
                                 <p className="text-muted text-xs truncate">
                                   {count} {count > 1 ? 'canzoni' : 'canzona'}{info?.last ? ` · ${info.last.annee} - ${info.last.album}` : ''}
@@ -1199,7 +1234,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-text font-medium text-sm truncate">{annee ? `${annee} - ${album || 'Senza dischettu'}` : (album || 'Senza dischettu')}</p>
-                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}{missing > 0 && <MissingMark className="ml-2" count={missing} label="Paroddi mancanti" />}</p>
+                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}{missing > 0 && <MissingMark className="ml-2" count={missing} label="Paroddi mancanti" />}{completion.alb.get(`${artSelArtist}||${album}`)?.trad && <TranslationMark className="w-3.5 h-3.5 inline-block ml-2 align-middle" />}{completion.alb.get(`${artSelArtist}||${album}`)?.cred && <CreditsMark className="w-3.5 h-3.5 inline-block ml-2 align-middle" />}</p>
                       </div>
                       <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
                     </button>

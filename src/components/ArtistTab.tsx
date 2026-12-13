@@ -12,6 +12,7 @@ import { useSongsVersion } from '@/hooks/useSongsVersion'
 
 interface Props {
   favorites: number[]
+  isAdmin?: boolean
   onSelectSong: (s: Song, playlist?: Song[]) => void
   onToggleFavorite: (id: number) => void
   artistState: ArtistState
@@ -27,7 +28,7 @@ interface ArtistInfo {
 // Alphabet corse : on exclut J, K, W, X, Y
 const CORSU_ALPHABET = 'ABCDEFGHILMNOPQRSTUVZ'.split('')
 
-export default function ArtistTab({ favorites, onSelectSong, onToggleFavorite, artistState, onArtistStateChange }: Props) {
+export default function ArtistTab({ favorites, isAdmin, onSelectSong, onToggleFavorite, artistState, onArtistStateChange }: Props) {
   const [artists, setArtists] = useState<ArtistInfo[]>([])
   const [allSongs, setAllSongs] = useState<Song[]>([])
   const [loading, setLoading] = useState(true)
@@ -242,7 +243,7 @@ export default function ArtistTab({ favorites, onSelectSong, onToggleFavorite, a
         {!loading && view === 'songs' && (
           <div className="space-y-2">
             {albumSongs.map(song => (
-              <SongCard key={song.id} song={song}
+              <SongCard key={song.id} song={song} isAdmin={isAdmin}
                 trackNumber={song.numero}
                 isFavorite={favorites.includes(song.id)}
                 onSelect={() => onSelectSong(song, albumSongs)}
