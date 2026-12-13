@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info, ClipboardPaste } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
-import { sanitizeSearch, normalize } from '@/lib/format'
+import { sanitizeSearch, normalize, matchesAllTokens, suggestStrings } from '@/lib/format'
 import { invalidateSongs } from '@/lib/songs'
 import TopBar from './TopBar'
 import VerifiedBadge from './VerifiedBadge'
@@ -90,7 +90,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
   const [importStatus, setImportStatus] = useState<ImportStatus>({ state: 'idle' })
   const [stats, setStats] = useState({ total: 0, withLyrics: 0, artists: 0, verified: 0, instrumental: 0, translated: 0, credited: 0 })
   const [artistSuggestions, setArtistSuggestions] = useState<string[]>([])
-  const [albumSuggestions, setAlbumSuggestions] = useState<string[]>([])
+  const [albumSuggestions, setAlbumSuggestions] = useState<{ album: string; artiste: string; annee: number | null }[]>([])
   const [showArtistSug, setShowArtistSug] = useState(false)
   const [showAlbumSug, setShowAlbumSug] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -238,6 +238,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
       const eligible = list.filter(s => !s.instrumentale && hasLyr(s))
       return {
         trad: eligible.length > 0 && eligible.every(s => !!(s.traduction && s.traduction.trim())),
+        ver: eligible.length > 0 && eligible.every(s => !!s.verifiee),
         cred: list.length > 0 && list.every(s => hasCredits(s)),
       }
     }
@@ -249,8 +250,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
       byArt.set(ka, [...(byArt.get(ka) || []), s])
       byAlb.set(kb, [...(byAlb.get(kb) || []), s])
     }
-    const art = new Map<string, { trad: boolean; cred: boolean }>()
-    const alb = new Map<string, { trad: boolean; cred: boolean }>()
+    const art = new Map<string, { trad: boolean; cred: boolean; ver: boolean }>()
+    const alb = new Map<string, { trad: boolean; cred: boolean; ver: boolean }>()
     byArt.forEach((l, k) => art.set(k, calc(l)))
     byAlb.forEach((l, k) => alb.set(k, calc(l)))
     return { art, alb }
@@ -414,41 +415,55 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
   const normalizeApostrophe = (s: string) => s.replace(/[\u2018\u2019\u02BC]/g, "'")
 
   const searchArtists = (val: string) => {
-    const safe = normalizeApostrophe(sanitizeSearch(val)).toLowerCase()
-    if (!safe) { setArtistSuggestions([]); return }
-    const uniqueArtists = Array.from(new Set(songs.map((s) => s.artiste)))
-    setArtistSuggestions(
-      uniqueArtists.filter((a) => normalizeApostrophe(a).toLowerCase().startsWith(safe)).sort().slice(0, 8)
-    )
+    // Tous les mots tapés doivent se retrouver (sans accents ni apostrophes, dans n'importe quel ordre)
+    setArtistSuggestions(suggestStrings(Array.from(new Set(songs.map((s) => s.artiste))), val, 8))
+  }
+
+  // Dischetti connus : un par couple artistu + dischettu, avec son année (la plus fréquente)
+  const albumPairs = (artiste: string) => {
+    const m = new Map<string, { album: string; artiste: string; years: Map<number, number> }>()
+    for (const s of songs) {
+      if (!s.album) continue
+      if (artiste.trim() && !matchesAllTokens(s.artiste, artiste)) continue
+      const k = `${s.artiste}||${s.album}`
+      const e = m.get(k) || { album: s.album, artiste: s.artiste, years: new Map<number, number>() }
+      if (s.annee) e.years.set(s.annee, (e.years.get(s.annee) || 0) + 1)
+      m.set(k, e)
+    }
+    return Array.from(m.values()).map(e => ({
+      album: e.album,
+      artiste: e.artiste,
+      annee: Array.from(e.years.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    }))
   }
 
   const searchAlbums = (val: string, artiste: string) => {
-    const safe = normalizeApostrophe(sanitizeSearch(val)).toLowerCase()
-    if (!safe) { setAlbumSuggestions([]); return }
-    const safeArtiste = normalizeApostrophe(sanitizeSearch(artiste)).toLowerCase()
-    const relevant = safeArtiste
-      ? songs.filter((s) => normalizeApostrophe(s.artiste).toLowerCase().includes(safeArtiste))
-      : songs
-    const uniqueAlbums = Array.from(new Set(relevant.map((s) => s.album).filter(Boolean))) as string[]
-    setAlbumSuggestions(
-      uniqueAlbums.filter((a) => normalizeApostrophe(a).toLowerCase().startsWith(safe)).sort().slice(0, 8)
-    )
+    const q = normalize(val).trim()
+    if (!q) { setAlbumSuggestions([]); return }
+    const first = q.split(/\s+/)[0]
+    // On cherche dans « dischettu + artistu » : un bout du titre ET un bout de l'artiste suffisent
+    const hits = albumPairs(artiste).filter(p => normalize(p.album).trim() !== q && matchesAllTokens(`${p.album} ${p.artiste}`, val))
+    const starts = hits.filter(p => normalize(p.album).startsWith(first)).sort((a, b) => a.album.localeCompare(b.album))
+    const rest = hits.filter(p => !normalize(p.album).startsWith(first)).sort((a, b) => a.album.localeCompare(b.album))
+    setAlbumSuggestions([...starts, ...rest].slice(0, 8))
   }
 
-  const selectAlbumSuggestion = (album: string) => {
-    const matches = songs.filter((s) => s.album === album)
-    const distinctArtists = Array.from(new Set(matches.map((s) => s.artiste)))
-    setForm((f) => {
-      const next = { ...f, album }
-      if (distinctArtists.length === 1) {
-        next.artiste = distinctArtists[0]
-        const withYear = matches.find((s) => s.annee)
-        if (withYear?.annee) next.annee = String(withYear.annee)
-      }
-      return next
-    })
+  // Un dischettu choisi dans la liste reprend son artistu ET son année
+  const selectAlbumSuggestion = (sug: { album: string; artiste: string; annee: number | null }) => {
+    setForm((f) => ({ ...f, album: sug.album, artiste: sug.artiste, annee: sug.annee ? String(sug.annee) : f.annee }))
     setShowAlbumSug(false)
     setAlbumSuggestions([])
+  }
+
+  // Dischettu tapé en entier sans passer par la liste : on complète quand même l'artistu et/ou l'année s'ils sont vides
+  const autoFillFromAlbum = () => {
+    const q = normalize(form.album).trim()
+    if (!q) return
+    let known = albumPairs('').filter(p => normalize(p.album).trim() === q)
+    if (form.artiste.trim()) known = known.filter(p => normalize(p.artiste).trim() === normalize(form.artiste).trim())
+    if (known.length !== 1) return // plusieurs artistes pour ce nom : on ne devine pas
+    const [k] = known
+    setForm((f) => ({ ...f, artiste: f.artiste.trim() ? f.artiste : k.artiste, annee: f.annee || (k.annee ? String(k.annee) : '') }))
   }
 
   const handleLogin = async () => {
@@ -935,14 +950,17 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                   <label className="text-text-muted text-xs mb-1.5 block">Dischettu</label>
                   <input type="text" value={form.album}
                     onChange={(e) => { setForm((f) => ({ ...f, album: e.target.value })); searchAlbums(e.target.value, form.artiste); setShowAlbumSug(true) }}
-                    onBlur={() => setTimeout(() => setShowAlbumSug(false), 150)}
+                    onBlur={() => { setTimeout(() => setShowAlbumSug(false), 150); autoFillFromAlbum() }}
                     placeholder="Nomi di u dischettu"
                     className="w-full px-4 py-3 rounded-xl bg-card border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors" />
                   {showAlbumSug && albumSuggestions.length > 0 && (
                     <div className="absolute z-20 w-full mt-1 bg-card border border-border rounded-xl overflow-hidden shadow-lg">
                       {albumSuggestions.map((a) => (
-                        <button key={a} className="w-full text-left px-4 py-2.5 text-sm text-text hover:bg-border transition-colors"
-                          onMouseDown={() => selectAlbumSuggestion(a)}>{a}</button>
+                        <button key={`${a.artiste}||${a.album}`} className="w-full text-left px-4 py-2.5 hover:bg-border transition-colors"
+                          onMouseDown={() => selectAlbumSuggestion(a)}>
+                          <span className="block text-sm text-text">{a.album}</span>
+                          <span className="block text-xs text-muted">{a.artiste}{a.annee ? ` · ${a.annee}` : ''}</span>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -1178,6 +1196,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                                   {info && info.missing > 0 && <MissingMark count={info.missing} label="Paroddi mancanti" />}
                                   {completion.art.get(name)?.trad && <TranslationMark />}
                                   {completion.art.get(name)?.cred && <CreditsMark />}
+                                  {completion.art.get(name)?.ver && <VerifiedBadge className="w-4 h-4 flex-shrink-0" />}
                                 </p>
                                 <p className="text-muted text-xs truncate">
                                   {count} {count > 1 ? 'canzoni' : 'canzona'}{info?.last ? ` · ${info.last.annee} - ${info.last.album}` : ''}
@@ -1234,7 +1253,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-text font-medium text-sm truncate">{annee ? `${annee} - ${album || 'Senza dischettu'}` : (album || 'Senza dischettu')}</p>
-                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}{missing > 0 && <MissingMark className="ml-2" count={missing} label="Paroddi mancanti" />}{completion.alb.get(`${artSelArtist}||${album}`)?.trad && <TranslationMark className="w-3.5 h-3.5 inline-block ml-2 align-middle" />}{completion.alb.get(`${artSelArtist}||${album}`)?.cred && <CreditsMark className="w-3.5 h-3.5 inline-block ml-2 align-middle" />}</p>
+                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}{missing > 0 && <MissingMark className="ml-2" count={missing} label="Paroddi mancanti" />}{completion.alb.get(`${artSelArtist}||${album}`)?.trad && <TranslationMark className="w-3.5 h-3.5 inline-block ml-2 align-middle" />}{completion.alb.get(`${artSelArtist}||${album}`)?.cred && <CreditsMark className="w-3.5 h-3.5 inline-block ml-2 align-middle" />}{completion.alb.get(`${artSelArtist}||${album}`)?.ver && <VerifiedBadge className="w-3.5 h-3.5 inline-block ml-2 align-middle" />}</p>
                       </div>
                       <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
                     </button>

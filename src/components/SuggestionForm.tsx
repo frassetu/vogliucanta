@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, MessageSquarePlus, Loader, CheckCircle, Paperclip, FileText, X } from 'lucide-react'
 import { Song } from '@/lib/supabase'
 import { getAllSongs } from '@/lib/songs'
-import { normalize } from '@/lib/format'
+import { normalize, matchesAllTokens, suggestStrings } from '@/lib/format'
 
 const emptyForm = { artiste: '', album: '', annee: '', numero: '', titre: '', paroles: '' }
 
@@ -52,21 +52,24 @@ const toBase64 = (b: Blob) =>
 const inputClass =
   'w-full px-4 py-3 rounded-xl bg-bg border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors'
 
-// Propositions qui s'affichent pendant la frappe : d'abord les noms qui
-// COMMENCENT par ce qui est tapé, puis ceux qui le CONTIENNENT. Insensible
-// aux accents, à la casse et aux apostrophes (comme la recherche de l'appli).
-function suggest(list: string[], typed: string): string[] {
-  const q = normalize(typed)
+// Propositions qui s'affichent pendant la frappe : tous les mots tapés doivent se retrouver (dans n'importe
+// quel ordre), sans tenir compte des accents, de la casse ni des apostrophes (comme la recherche de l'appli).
+const suggest = (list: string[], typed: string): string[] => suggestStrings(list, typed)
+
+// Dischetti : on cherche dans « dischettu + artistu », donc un bout du titre ET un bout de l'artiste suffisent.
+function suggestAlbums(pairs: { album: string; artiste: string }[], typed: string): string[] {
+  const q = normalize(typed).trim()
   if (!q) return []
+  const first = q.split(/\s+/)[0]
   const starts: string[] = []
   const contains: string[] = []
-  for (const item of list) {
-    const n = normalize(item)
-    if (n === q) continue // déjà tapé en entier : inutile de le reproposer
-    if (n.startsWith(q)) starts.push(item)
-    else if (n.includes(q)) contains.push(item)
+  for (const p of pairs) {
+    if (normalize(p.album).trim() === q) continue
+    if (!matchesAllTokens(`${p.album} ${p.artiste}`, typed)) continue
+    if (normalize(p.album).startsWith(first)) starts.push(p.album)
+    else contains.push(p.album)
   }
-  return [...starts.sort(), ...contains.sort()].slice(0, 6)
+  return Array.from(new Set([...starts.sort((x, y) => x.localeCompare(y)), ...contains.sort((x, y) => x.localeCompare(y))])).slice(0, 6)
 }
 
 export default function SuggestionForm() {
@@ -99,13 +102,15 @@ export default function SuggestionForm() {
   const artistExists = !!typedArtist && artists.some(a => normalize(a) === typedArtist)
 
   // Dischetti proposés : ceux de l'artistu s'il existe déjà, sinon tous.
-  const albums = useMemo(() => {
+  const albumPairs = useMemo(() => {
     const relevant = artistExists ? songs.filter(s => normalize(s.artiste) === typedArtist) : songs
-    return Array.from(new Set(relevant.map(s => s.album).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b))
+    const m = new Map<string, { album: string; artiste: string }>()
+    for (const s of relevant) if (s.album) m.set(`${s.artiste}||${s.album}`, { album: s.album, artiste: s.artiste })
+    return Array.from(m.values())
   }, [songs, artistExists, typedArtist])
 
   const artistSug = showArtistSug ? suggest(artists, form.artiste) : []
-  const albumSug = showAlbumSug ? suggest(albums, form.album) : []
+  const albumSug = showAlbumSug ? suggestAlbums(albumPairs, form.album) : []
 
   const update = (patch: Partial<typeof emptyForm>) => {
     setForm(f => ({ ...f, ...patch }))
