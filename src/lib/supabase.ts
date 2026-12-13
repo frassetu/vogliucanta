@@ -1,3 +1,4 @@
+import type { Credit } from './credits'
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -20,6 +21,7 @@ export type Song = {
   verifiee?: boolean
   traduction?: string | null
   epinglee?: boolean
+  credits?: Credit[] | null
 }
 
 // Une chanson est « affichable » si elle a des paroles OU si c'est une instrumentale.
