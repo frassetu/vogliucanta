@@ -4,6 +4,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabaseAdmin'
 import { importRows } from '@/lib/importChansons'
 import { checkAuth } from '@/lib/adminAuth'
 import { pushUpsertToSheet, pushDeleteToSheet } from '@/lib/pushToSheet'
+import { cleanCredits } from '@/lib/credits'
 
 // La synchro avec le Google Sheet peut durer plus de 10 secondes par paquet : on autorise 60 s.
 export const maxDuration = 60
@@ -38,7 +39,8 @@ export async function GET(req: NextRequest) {
     const { count: verified } = await supabase.from('chansons').select('*', { count: 'exact', head: true }).eq('verifiee', true)
     const { count: instrumental } = await supabase.from('chansons').select('*', { count: 'exact', head: true }).eq('instrumentale', true)
     const { count: translated } = await supabase.from('chansons').select('*', { count: 'exact', head: true }).not('traduction', 'is', null).neq('traduction', '')
-    return NextResponse.json({ translated: translated || 0, total, withLyrics, artists, verified: verified || 0, instrumental: instrumental || 0 })
+    const { count: credited } = await supabase.from('chansons').select('*', { count: 'exact', head: true }).not('credits', 'is', null)
+    return NextResponse.json({ credited: credited || 0, translated: translated || 0, total, withLyrics, artists, verified: verified || 0, instrumental: instrumental || 0 })
   }
 
   // Date de dernière vérification de la discographie de chaque artiste (table « artistes_suivi »)
@@ -237,6 +239,12 @@ export async function POST(req: NextRequest) {
       .maybeSingle()
     const hadLyrics = !!(existing?.paroles && String(existing.paroles).trim())
     const insertFields: any = { ...fields }
+    // Fonti : nettoyées ; une chanson déjà présente garde les siennes si on n'en envoie aucune
+    if ('credits' in insertFields) {
+      const c = cleanCredits(insertFields.credits)
+      if (c.length) insertFields.credits = c
+      else delete insertFields.credits
+    }
     // Chanson déjà présente : un champ laissé vide dans « Ajouter » ne doit rien effacer.
     if (existing) {
       for (const k of ['paroles', 'traduction', 'annee', 'numero', 'instrumentale', 'verifiee']) {
@@ -246,7 +254,13 @@ export async function POST(req: NextRequest) {
     }
     if (!hasLyrics) { if (!existing) insertFields.paroles_updated_at = null }
     else if (!hadLyrics) insertFields.paroles_updated_at = new Date().toISOString()
-    const { data, error } = await supabase.from('chansons').upsert(insertFields, { onConflict: 'artiste,titre,album' }).select().single()
+    const doUpsert = (f: any) => supabase.from('chansons').upsert(f, { onConflict: 'artiste,titre,album' }).select().single()
+    let { data, error } = await doUpsert(insertFields)
+    // Colonne « credits » pas encore créée dans Supabase : on enregistre quand même le reste
+    if (error && 'credits' in insertFields && /credits/i.test(error.message)) {
+      const { credits: _ignored, ...rest } = insertFields
+      ;({ data, error } = await doUpsert(rest))
+    }
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     if (data) waitUntil(pushUpsertToSheet(data as any))
     return NextResponse.json({ ok: true })
@@ -268,9 +282,18 @@ export async function POST(req: NextRequest) {
     const before = (existing?.paroles || '').trim()
     const after = (fields.paroles || '').trim()
     const updateFields: any = { ...fields }
+    if ('credits' in updateFields) {
+      const c = cleanCredits(updateFields.credits)
+      updateFields.credits = c.length ? c : null
+    }
     if (!before && after) updateFields.paroles_updated_at = new Date().toISOString()
     else if (before && !after) updateFields.paroles_updated_at = null
-    const { error } = await supabase.from('chansons').update(updateFields).eq('id', id)
+    let { error } = await supabase.from('chansons').update(updateFields).eq('id', id)
+    // Colonne « credits » pas encore créée dans Supabase : on enregistre quand même le reste
+    if (error && 'credits' in updateFields && /credits/i.test(error.message)) {
+      delete updateFields.credits
+      ;({ error } = await supabase.from('chansons').update(updateFields).eq('id', id))
+    }
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     waitUntil(pushUpsertToSheet({ id, ...updateFields } as any))
     return NextResponse.json({ ok: true })
