@@ -10,7 +10,8 @@ import SongDetail from '@/components/SongDetail'
 import BottomNav from '@/components/BottomNav'
 import AdminPanel from '@/components/AdminPanel'
 import Top100Tab from '@/components/Top100Tab'
-import { getAllSongs } from '@/lib/songs'
+import { getAllSongs, invalidateSongs } from '@/lib/songs'
+import PullToRefresh from '@/components/PullToRefresh'
 import TopBar from '@/components/TopBar'
 import Splash from '@/components/Splash'
 import { Song, supabase } from '@/lib/supabase'
@@ -44,6 +45,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [showAdmin, setShowAdmin] = useState(false)
   const [showSplash, setShowSplash] = useState(true)
+  const [adminTick, setAdminTick] = useState(0)
   const [searchState, setSearchState] = useState<SearchState>({
     query: '',
     view: 'artists',
@@ -254,6 +256,16 @@ export default function App() {
     <>
       {showSplash && <Splash onFinish={() => setShowSplash(false)} />}
 
+      {/* Rafraîchir en tirant vers le bas (désactivé sur l'écran de démarrage et dans la page des paroles) */}
+      <PullToRefresh
+        disabled={showSplash || !!selectedSong}
+        onRefresh={async () => {
+          if (showAdmin) { setAdminTick(t => t + 1); return }
+          invalidateSongs()
+          await getAllSongs()
+        }}
+      />
+
       {/* Les deux "modes" (appli normale / admin) restent montés en
           permanence, on bascule juste leur visibilité en CSS — sinon
           fermer puis rouvrir l'admin (ou changer d'onglet) faisait tout
@@ -283,6 +295,7 @@ export default function App() {
             <div className={activeTab === 'artists' ? 'h-[calc(100vh-140px)]' : 'hidden'}>
               <ArtistTab
                 favorites={favorites}
+                isAdmin={isAdmin}
                 onSelectSong={handleSelectSong}
                 onToggleFavorite={toggleFavorite}
                 artistState={artistState}
@@ -292,6 +305,7 @@ export default function App() {
             <div className={activeTab === 'top100' ? 'h-[calc(100vh-140px)]' : 'hidden'}>
               <Top100Tab
                 favorites={favorites}
+                isAdmin={isAdmin}
                 onSelectSong={handleSelectSong}
                 onToggleFavorite={toggleFavorite}
               />
@@ -299,6 +313,7 @@ export default function App() {
             <div className={activeTab === 'favorites' ? 'h-[calc(100vh-140px)]' : 'hidden'}>
               <FavoritesTab
                 favorites={favorites}
+                isAdmin={isAdmin}
                 onSelectSong={handleSelectSong}
                 onToggleFavorite={toggleFavorite}
               />
@@ -318,6 +333,7 @@ export default function App() {
 
       <div className={showAdmin ? '' : 'hidden'}>
         <AdminPanel
+          refreshTick={adminTick}
           onClose={() => setShowAdmin(false)}
           isAdmin={isAdmin}
           onLogin={() => {
