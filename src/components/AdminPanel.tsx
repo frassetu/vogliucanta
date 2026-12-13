@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react'
-import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info } from 'lucide-react'
+import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info, ClipboardPaste } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
 import { sanitizeSearch, normalize } from '@/lib/format'
 import { invalidateSongs } from '@/lib/songs'
@@ -98,6 +98,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
 
   const [loggingIn, setLoggingIn] = useState(false)
   const [tracks, setTracks] = useState<{ numero: string; titre: string }[]>([{ numero: '', titre: '' }])
+  const [pasteOpen, setPasteOpen] = useState(false)
   const [forceSyncing, setForceSyncing] = useState(false)
   const [forceSyncProgress, setForceSyncProgress] = useState<{ done: number; total: number } | null>(null)
   const [forceSyncError, setForceSyncError] = useState('')
@@ -715,7 +716,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   ]
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col max-w-lg mx-auto">
+    <div className={`${tab === 'stats' ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'} bg-bg flex flex-col max-w-lg mx-auto`}>
       <TopBar
         right={
           <button onClick={() => setMenuOpen(o => !o)} aria-label="Menu"
@@ -781,7 +782,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
           </div>
         </>
       )}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4 pt-[76px]">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 pb-4 pt-[76px]">
 
         {tab === 'stats' && (() => {
           // Une instrumentale est « complète » : complétées + manquantes = total
@@ -796,7 +797,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             { label: 'Traduzzioni', value: stats.translated, pct: pct(stats.translated, stats.withLyrics), note: 'di i canzoni cù paroddi', color: 'bg-yellow-400' },
           ]
           return (
-            <div className="space-y-3 pb-32">
+            <div className="space-y-3 pb-20">
               {cards.map((c) => (
                 <div key={c.label} className="bg-card rounded-2xl p-4">
                   <div className="flex items-end justify-between gap-3">
@@ -912,12 +913,14 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                 </div>
               ) : (
                 <>
-                  <TracklistPaste onApply={rows => setTracks(prev => [...prev.filter(t => t.titre.trim()), ...rows])} />
                   <div className="flex gap-2">
-                    <button onClick={addTrackRow}
-                      className="flex-1 py-2.5 rounded-xl border border-dashed border-border text-accent text-sm font-medium flex items-center justify-center gap-1.5">
+                    <button onClick={() => setPasteOpen(o => !o)} aria-label="Incollà una lista di tituli" title="Incollà una lista di tituli"
+                      className="flex-1 py-2.5 rounded-xl border border-dashed border-border text-accent flex items-center justify-center">
+                      <ClipboardPaste className="w-4 h-4" />
+                    </button>
+                    <button onClick={addTrackRow} aria-label="Una canzona" title="Una canzona"
+                      className="flex-1 py-2.5 rounded-xl border border-dashed border-border text-accent flex items-center justify-center">
                       <Plus className="w-4 h-4" />
-                      Una canzona
                     </button>
                     <div className="flex items-stretch rounded-xl border border-dashed border-border overflow-hidden">
                       <input type="number" inputMode="numeric" min={1} max={50} value={bulkRows}
@@ -931,6 +934,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                       </button>
                     </div>
                   </div>
+                  <TracklistPaste open={pasteOpen} onClose={() => setPasteOpen(false)}
+                    onApply={rows => setTracks(prev => [...prev.filter(t => t.titre.trim()), ...rows])} />
                   {tracks.map((t, i) => (
                     <div key={i} className="flex gap-3 items-end">
                       <div className="w-20 flex-shrink-0">

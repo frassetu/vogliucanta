@@ -19,10 +19,7 @@ export default function AnalyticsOptOut() {
   }
   return (
     <div className="bg-card rounded-2xl p-4 flex items-center justify-between gap-3">
-      <div>
-        <p className="text-text text-sm font-medium">Ùn cuntà micca e mo visite</p>
-        <p className="text-muted text-xs mt-1">Ne pas compter les visites de cet appareil dans Vercel Analytics (à régler sur chaque appareil).</p>
-      </div>
+      <p className="text-text text-sm font-medium">Ùn cuntà micca i me visiti</p>
       <button
         onClick={toggle}
         role="switch"
