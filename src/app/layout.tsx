@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { SITE_URL } from '@/lib/site'
-import { Analytics } from '@vercel/analytics/react'
+import AnalyticsClient from '@/components/AnalyticsClient'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 
 export const metadata: Metadata = {
@@ -79,7 +79,7 @@ export default function RootLayout({
       <body>
         {children}
         <ServiceWorkerRegister />
-        <Analytics />
+        <AnalyticsClient />
       </body>
     </html>
   )
