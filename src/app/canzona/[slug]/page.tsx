@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import { supabase, Song } from '@/lib/supabase'
 import { songSlug, idFromSlug } from '@/lib/slug'
 import { SITE_URL } from '@/lib/site'
+import TrackView from '@/components/TrackView'
 
 // Page publique d'une chanson, générée à la demande puis gardée en cache 24 h.
 // C'est elle que Google indexe (le reste de l'appli est une seule page).
@@ -81,6 +82,7 @@ export default async function SongPage({ params }: Params) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
+      <TrackView id={song.id} />
       <a href="/" className="text-sm text-accent">← Vogliu Cantà !</a>
 
       <h1 className="font-display font-bold text-2xl mt-4">{song.titre}</h1>
