@@ -11,6 +11,8 @@ import InstrumentalMark from './InstrumentalMark'
 import TranslationMark from './TranslationMark'
 import SongFlags from './SongFlags'
 import SongEditor from './SongEditor'
+import AnalyticsOptOut from './AnalyticsOptOut'
+import TracklistPaste from './TracklistPaste'
 
 interface Props {
   isAdmin: boolean
@@ -812,6 +814,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                   {c.note && <p className="text-muted text-xs mt-2">{c.note}</p>}
                 </div>
               ))}
+              <AnalyticsOptOut />
               <div className="flex gap-3">
                 <div className="flex-1 bg-card rounded-2xl p-3 text-center">
                   <p className="font-display font-bold text-text text-lg">{stats.instrumental}</p>
@@ -909,6 +912,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                 </div>
               ) : (
                 <>
+                  <TracklistPaste onApply={rows => setTracks(prev => [...prev.filter(t => t.titre.trim()), ...rows])} />
                   <div className="flex gap-2">
                     <button onClick={addTrackRow}
                       className="flex-1 py-2.5 rounded-xl border border-dashed border-border text-accent text-sm font-medium flex items-center justify-center gap-1.5">
