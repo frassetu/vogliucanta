@@ -100,6 +100,7 @@ export default function HomeTab({ isAdmin, favorites, onSelectSong, onToggleFavo
  isAdmin={isAdmin}
                   key={song.id}
                   song={song}
+                  subtitle={`${song.artiste}${song.album ? ` · ${song.album}${song.annee ? ` (${song.annee})` : ''}` : ''}`}
                   isFavorite={favorites.includes(song.id)}
                   onSelect={() => onSelectSong(song, list)}
                   onToggleFavorite={() => onToggleFavorite(song.id)}
