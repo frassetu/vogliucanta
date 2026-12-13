@@ -4,7 +4,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabaseAdmin'
 import { importRows } from '@/lib/importChansons'
 import { checkAuth } from '@/lib/adminAuth'
 import { pushUpsertToSheet, pushDeleteToSheet } from '@/lib/pushToSheet'
-import { cleanCredits } from '@/lib/credits'
+import { cleanCredits, renameCredit, Credit } from '@/lib/credits'
 
 // La synchro avec le Google Sheet peut durer plus de 10 secondes par paquet : on autorise 60 s.
 export const maxDuration = 60
@@ -264,6 +264,32 @@ export async function POST(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     if (data) waitUntil(pushUpsertToSheet(data as any))
     return NextResponse.json({ ok: true })
+  }
+
+  // Corriger ou retirer le nom d'une personne (fonti) sur TOUTES les chansons
+  if (action === 'renameCredit' || action === 'removeCredit') {
+    const from = String(fields.from || '').trim()
+    const to = action === 'renameCredit' ? String(fields.to || '').trim().replace(/\s+/g, ' ') : null
+    if (!from || (action === 'renameCredit' && !to)) return NextResponse.json({ error: 'Nom manquant' }, { status: 400 })
+    const todo: { id: number; credits: Credit[] }[] = []
+    let start = 0
+    while (true) {
+      const { data, error } = await supabase.from('chansons').select('id, credits').not('credits', 'is', null).order('id').range(start, start + 999)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      if (!data || data.length === 0) break
+      for (const s of data as { id: number; credits: unknown }[]) {
+        const r = renameCredit(s.credits, from, to)
+        if (r.changed) todo.push({ id: s.id, credits: r.credits })
+      }
+      if (data.length < 1000) break
+      start += 1000
+    }
+    for (let i = 0; i < todo.length; i += 20) {
+      const res = await Promise.all(todo.slice(i, i + 20).map(t => supabase.from('chansons').update({ credits: t.credits.length ? t.credits : null }).eq('id', t.id)))
+      const bad = res.find(x => x.error)
+      if (bad?.error) return NextResponse.json({ error: bad.error.message }, { status: 500 })
+    }
+    return NextResponse.json({ ok: true, changed: todo.length })
   }
 
   if (action === 'pin') {
