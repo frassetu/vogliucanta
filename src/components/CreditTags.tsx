@@ -4,7 +4,7 @@ import { Credit, CREDIT_ROLES } from '@/lib/credits'
 export default function CreditTags({ credits }: { credits: Credit[] }) {
   if (!credits.length) return null
   return (
-    <section className="mt-10 pt-5 border-t border-border" aria-label="Fonti">
+    <section className="mt-4 pt-5 border-t border-border" aria-label="Fonti">
       <p className="text-xs text-muted font-medium mb-3">Fonti</p>
       <div className="flex flex-wrap gap-2">
         {credits.map(c => {

@@ -927,13 +927,13 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
               ) : (
                 <>
                   <div className="flex gap-2">
-                    <button onClick={() => setPasteOpen(o => !o)} aria-label="Incollà una lista di tituli" title="Incollà una lista di tituli"
-                      className="flex-1 py-2.5 rounded-xl border border-dashed border-border text-accent flex items-center justify-center">
-                      <ClipboardPaste className="w-4 h-4" />
-                    </button>
                     <button onClick={addTrackRow} aria-label="Una canzona" title="Una canzona"
                       className="flex-1 py-2.5 rounded-xl border border-dashed border-border text-accent flex items-center justify-center">
                       <Plus className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => setPasteOpen(o => !o)} aria-label="Incollà una lista di tituli" title="Incollà una lista di tituli"
+                      className="flex-1 py-2.5 rounded-xl border border-dashed border-border text-accent flex items-center justify-center">
+                      <ClipboardPaste className="w-4 h-4" />
                     </button>
                     <div className="flex items-stretch rounded-xl border border-dashed border-border overflow-hidden">
                       <input type="number" inputMode="numeric" min={1} max={50} value={bulkRows}
