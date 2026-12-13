@@ -1,6 +1,6 @@
 import { normalize } from './format'
 
-export type CreditRole = 'auteur' | 'compositeur' | 'producteur'
+export type CreditRole = 'auteur' | 'compositeur' | 'producteur' | 'traducteur'
 export type Credit = { nom: string; roles: CreditRole[] }
 
 // Rôles (libellés corses) et leur couleur d'affichage
@@ -8,6 +8,8 @@ export const CREDIT_ROLES: { id: CreditRole; label: string; color: string }[] = 
   { id: 'auteur', label: 'Autori', color: '#7DB2FF' },
   { id: 'compositeur', label: 'Cumpusitori', color: '#C9A8FF' },
   { id: 'producteur', label: 'Pruduttori', color: '#62D9A5' },
+  // Jaune = même couleur que le symbole des traductions
+  { id: 'traducteur', label: 'Traduzzioni', color: '#facc15' },
 ]
 // Mauve du filtre / de la statistique « Fonti »
 export const CREDITS_COLOR = '#c084fc'
