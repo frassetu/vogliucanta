@@ -158,7 +158,7 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
   const touchStart = useRef<{ x: number; y: number; edge: boolean } | null>(null)
 
   useEffect(() => {
-    trackView(song.id)
+    if (!isAdmin) trackView(song.id) // les vues de l'administrateur ne comptent pas dans le Top 100
     const saved = localStorage.getItem('lyrics_font_size')
     if (saved) setFontSize(parseInt(saved))
   }, [song.id])
