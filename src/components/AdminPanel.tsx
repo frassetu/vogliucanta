@@ -13,6 +13,10 @@ import SongFlags from './SongFlags'
 import SongEditor from './SongEditor'
 import AnalyticsOptOut from './AnalyticsOptOut'
 import TracklistPaste from './TracklistPaste'
+import CreditsMark from './CreditsMark'
+import MissingMark from './MissingMark'
+import CreditsEditor from './CreditsEditor'
+import { Credit, hasCredits, formatCredits, knownCreditNames } from '@/lib/credits'
 
 interface Props {
   isAdmin: boolean
@@ -23,7 +27,7 @@ interface Props {
 
 type AdminTab = 'stats' | 'browse' | 'add' | 'import' | 'history'
 type ArtView = 'artists' | 'albums' | 'songs'
-type SongFilter = 'all' | 'miss' | 'ins' | 'todo' | 'trad'
+type SongFilter = 'all' | 'miss' | 'ins' | 'todo' | 'trad' | 'cred'
 
 // Alphabet corse : on exclut J, K, W, X, Y (même index que l'onglet Artisti)
 const CORSU_ALPHABET = 'ABCDEFGHILMNOPQRSTUVZ'.split('')
@@ -42,9 +46,10 @@ const matchFilter = (s: Song, f: SongFilter) =>
   (f === 'miss' && !s.instrumentale && !hasLyr(s)) ||
   (f === 'ins' && !!s.instrumentale) ||
   (f === 'todo' && !s.instrumentale && hasLyr(s) && !s.verifiee) ||
-  (f === 'trad' && !s.instrumentale && hasLyr(s) && !(s.traduction && s.traduction.trim()))
+  (f === 'trad' && !s.instrumentale && hasLyr(s) && !(s.traduction && s.traduction.trim())) ||
+  (f === 'cred' && !hasCredits(s))
 
-const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', traduction: '', instrumentale: false, verifiee: false }
+const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', traduction: '', instrumentale: false, verifiee: false, credits: [] as Credit[] }
 
 export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Props) {
   const [tab, setTab] = useState<AdminTab>('browse')
@@ -81,7 +86,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [importStatus, setImportStatus] = useState<ImportStatus>({ state: 'idle' })
-  const [stats, setStats] = useState({ total: 0, withLyrics: 0, artists: 0, verified: 0, instrumental: 0, translated: 0 })
+  const [stats, setStats] = useState({ total: 0, withLyrics: 0, artists: 0, verified: 0, instrumental: 0, translated: 0, credited: 0 })
   const [artistSuggestions, setArtistSuggestions] = useState<string[]>([])
   const [albumSuggestions, setAlbumSuggestions] = useState<string[]>([])
   const [showArtistSug, setShowArtistSug] = useState(false)
@@ -192,7 +197,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     const res = await fetch('/api/admin?action=stats')
     if (res.ok) {
       const d = await res.json()
-      setStats({ total: d.total || 0, withLyrics: d.withLyrics || 0, artists: d.artists || 0, verified: d.verified || 0, instrumental: d.instrumental || 0, translated: d.translated || 0 })
+      setStats({ total: d.total || 0, withLyrics: d.withLyrics || 0, artists: d.artists || 0, verified: d.verified || 0, instrumental: d.instrumental || 0, translated: d.translated || 0, credited: d.credited || 0 })
     }
   }
 
@@ -212,7 +217,9 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     ins: songs.filter(s => matchFilter(s, 'ins')).length,
     todo: songs.filter(s => matchFilter(s, 'todo')).length,
     trad: songs.filter(s => matchFilter(s, 'trad')).length,
+    cred: songs.filter(s => matchFilter(s, 'cred')).length,
   }), [songs])
+  const knownNames = useMemo(() => knownCreditNames(songs), [songs])
   // Année d'un album = la plus petite année trouvée sur ses chansons (même ordre que dans Artisti).
   const albumYears = useMemo(() => {
     const m = new Map<string, number>()
@@ -266,7 +273,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
           {song.instrumentale && <InstrumentalMark />}
           {!song.instrumentale && !!(song.traduction && song.traduction.trim()) && <TranslationMark />}
           {song.verifiee && !song.instrumentale && <VerifiedBadge className="w-4 h-4" />}
-          {matchFilter(song, 'miss') && <span className="text-xs flex-shrink-0" role="img" aria-label="Senza paroddi">❌</span>}
+          {hasCredits(song) && <CreditsMark />}
+          {matchFilter(song, 'miss') && <MissingMark label="Senza paroddi" />}
         </p>
         <p className="text-muted text-xs truncate">
           {song.artiste}{song.album ? ` · ${song.annee ? `${song.annee} - ` : ''}${song.album}` : (song.annee ? ` · ${song.annee}` : '')}
@@ -347,13 +355,13 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     const res = await fetch('/api/admin?action=export')
     if (res.ok) {
       const data: Song[] = await res.json()
-      const fields = ['id', 'artiste', 'album', 'numero', 'titre', 'annee', 'paroles', 'traduction']
+      const fields = ['id', 'artiste', 'album', 'numero', 'titre', 'annee', 'paroles', 'traduction', 'credits']
       const headerLabels: Record<string, string> = {
-        id: 'id', artiste: 'Artiste', album: 'Album', numero: 'Numero', titre: 'Titre', annee: 'Annee', paroles: 'Paroles', traduction: 'Traduzzioni',
+        id: 'id', artiste: 'Artiste', album: 'Album', numero: 'Numero', titre: 'Titre', annee: 'Annee', paroles: 'Paroles', traduction: 'Traduzzioni', credits: 'Fonti',
       }
       const rows = data.map(s => {
         const row: Record<string, any> = {}
-        fields.forEach(f => { row[headerLabels[f]] = (s as any)[f] ?? '' })
+        fields.forEach(f => { row[headerLabels[f]] = f === 'credits' ? formatCredits((s as any).credits) : ((s as any)[f] ?? '') })
         return row
       })
       const XLSX = await import('xlsx')
@@ -498,6 +506,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
         traduction: form.instrumentale ? null : (form.traduction.trim() || null),
         instrumentale: form.instrumentale,
         verifiee: form.instrumentale ? false : form.verifiee,
+        credits: form.credits,
       }
       const res = await fetch('/api/admin', {
         method: 'POST',
@@ -538,6 +547,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
         paroles: tracks.length === 1 && !form.instrumentale ? (form.paroles.trim() || null) : null,
         instrumentale: tracks.length === 1 ? form.instrumentale : false,
         verifiee: tracks.length === 1 && !form.instrumentale ? form.verifiee : false,
+        // Les fonti ne s'appliquent qu'en ajout d'une seule chanson (comme les paroles)
+        credits: tracks.length === 1 ? form.credits : [],
       }),
     })))
     setSaving(false)
@@ -575,6 +586,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
       traduction: song.traduction || '',
       instrumentale: !!song.instrumentale,
       verifiee: !!song.verifiee,
+      credits: (song.credits || []) as Credit[],
     })
     setTab('add')
   }
@@ -795,6 +807,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             { label: 'Paroddi mancanti', value: missingCount, pct: Math.round((100 - pct(doneCount, stats.total)) * 10) / 10, color: 'bg-red-400' },
             { label: 'Paroddi verificati', value: stats.verified, pct: pct(stats.verified, stats.withLyrics), note: 'di i canzoni cù paroddi (senza l\'instrumentali)', color: 'bg-sky-500' },
             { label: 'Traduzzioni', value: stats.translated, pct: pct(stats.translated, stats.withLyrics), note: 'di i canzoni cù paroddi', color: 'bg-yellow-400' },
+            { label: 'Fonti', value: stats.credited, pct: pct(stats.credited, stats.total), note: 'di e canzoni', color: 'bg-purple-400' },
           ]
           return (
             <div className="space-y-3 pb-20">
@@ -977,6 +990,12 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                         className="w-full px-4 py-3 rounded-xl bg-card border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors resize-none" />
                     </div>
                   )}
+                  {tracks.length === 1 && (
+                    <div>
+                      <label className="text-text-muted text-xs mb-1.5 block">Fonti</label>
+                      <CreditsEditor value={form.credits} onChange={(credits) => setForm((f) => ({ ...f, credits }))} known={knownNames} />
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -996,21 +1015,22 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
 
         {tab === 'browse' && (
           <div className="pb-32">
-            {/* Filtres compacts : tout / sans paroles (❌) / instrumentales (clé de sol) / à vérifier (badge) */}
+            {/* Filtres compacts : tout / sans paroles (croix) / instrumentales (clé de sol) / à vérifier (badge) */}
             {/* Ordre : Tutti, + (ajouter), sans paroles, vérification, traductions, instrumentales.
                 La rangée défile toute seule sur le côté (sans faire glisser la page). */}
             <div className="flex gap-1.5 mb-3 overflow-x-auto overscroll-x-contain -mx-4 px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {([
                 { id: 'all', label: <>Tutti</>, n: counts.all },
-                { id: 'miss', label: <span role="img" aria-label="Senza paroddi" className="text-sm leading-none">❌</span>, n: counts.miss },
+                { id: 'miss', label: <MissingMark label="Senza paroddi" className={filter === 'miss' ? '!text-white' : ''} />, n: counts.miss },
                 { id: 'todo', label: <VerifiedBadge className="w-4 h-4" />, n: counts.todo },
                 { id: 'trad', label: <TranslationMark className="w-4 h-4" />, n: counts.trad },
+                { id: 'cred', label: <CreditsMark className="w-4 h-4" />, n: counts.cred },
                 { id: 'ins', label: <InstrumentalMark className="w-4 h-4" />, n: counts.ins },
               ] as { id: SongFilter; label: JSX.Element; n: number }[]).map((f, idx) => (
                 <Fragment key={f.id}>
                   <button
                     onClick={() => { setFilter(filter === f.id ? 'all' : f.id); setRowLimit(100); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null) }}
-                    aria-label={f.id === 'trad' ? 'Senza traduzzioni' : f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
+                    aria-label={f.id === 'trad' ? 'Senza traduzzioni' : f.id === 'cred' ? 'Senza fonti' : f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
                     className={`h-8 px-3 rounded-full border text-xs flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 transition-colors ${filter === f.id ? 'bg-accent border-accent text-white' : 'bg-card border-border text-text-muted'}`}>
                     {f.label}
                     <span className="opacity-75">{f.n}</span>
@@ -1115,7 +1135,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                                       <VerifiedBadge color="#22c55e" className="w-[18px] h-[18px]" />
                                     </button>
                                   )}
-                                  {info && info.missing > 0 && <span className="text-xs flex-shrink-0" role="img" aria-label="Paroddi mancanti">❌ {info.missing}</span>}
+                                  {info && info.missing > 0 && <MissingMark count={info.missing} label="Paroddi mancanti" />}
                                 </p>
                                 <p className="text-muted text-xs truncate">
                                   {count} {count > 1 ? 'canzoni' : 'canzona'}{info?.last ? ` · ${info.last.annee} - ${info.last.album}` : ''}
@@ -1172,7 +1192,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-text font-medium text-sm truncate">{annee ? `${annee} - ${album || 'Senza dischettu'}` : (album || 'Senza dischettu')}</p>
-                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}{missing > 0 && <span className="ml-2" aria-label="Paroddi mancanti">❌ {missing}</span>}</p>
+                        <p className="text-muted text-xs">{count} {count > 1 ? 'canzoni' : 'canzona'}{missing > 0 && <MissingMark className="ml-2" count={missing} label="Paroddi mancanti" />}</p>
                       </div>
                       <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
                     </button>

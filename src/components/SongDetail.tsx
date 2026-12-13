@@ -7,6 +7,8 @@ import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
 import TranslationMark from './TranslationMark'
 import SongEditor from './SongEditor'
+import CreditTags from './CreditTags'
+import type { Credit } from '@/lib/credits'
 import { Song, trackView, hasTranslation } from '@/lib/supabase'
 import { findHighlightRanges } from '@/lib/format'
 import { invalidateSongs, getAllSongs } from '@/lib/songs'
@@ -145,6 +147,7 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
     traduction: song.traduction || '',
     instrumentale: !!song.instrumentale,
     verifiee: !!song.verifiee,
+    credits: (song.credits || []) as Credit[],
   })
   const [saving, setSaving] = useState(false)
   // Catalogue chargé à l'ouverture de l'éditeur (cache invalidé après chaque modification, donc toujours à jour)
@@ -172,6 +175,7 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
       traduction: song.traduction || '',
       instrumentale: !!song.instrumentale,
       verifiee: !!song.verifiee,
+      credits: (song.credits || []) as Credit[],
     })
   }, [song])
 
@@ -253,6 +257,7 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
         traduction: editForm.instrumentale ? null : (editForm.traduction.trim() || null),
         instrumentale: editForm.instrumentale,
         verifiee: editForm.instrumentale ? false : editForm.verifiee,
+        credits: editForm.credits,
       }),
     })
     setSaving(false)
@@ -430,6 +435,8 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
             <p className="text-sm opacity-70">Sta canzona ùn hà ancu paroddi</p>
           </div>
         )}
+
+        <CreditTags credits={currentSong.credits || []} />
       </div>
 
       {modal === 'edit' && (

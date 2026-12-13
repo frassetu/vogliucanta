@@ -6,6 +6,7 @@ import { Song, hasContent } from '@/lib/supabase'
 import { getAllSongs } from '@/lib/songs'
 import { getColor, getInitials, normalize } from '@/lib/format'
 import SongCard from './SongCard'
+import { Credit, roleLabels } from '@/lib/credits'
 import { SearchState } from '@/app/page'
 import { useSongsVersion } from '@/hooks/useSongsVersion'
 
@@ -101,13 +102,29 @@ export default function SearchTab({ isAdmin, favorites, onSelectSong, onToggleFa
     return [...matches].sort((a, b) => score(a) - score(b))
   }, [allSongs, nq])
 
+  // Fonti : on ne cherche dans les crédits QUE si aucun artiste ne correspond.
+  // Chercher « Poletti » (artiste) renvoie donc l'artiste et ses albums, pas ce qu'il a composé pour d'autres ;
+  // un compositeur qui n'est jamais artiste ressort, lui, avec ses chansons et son rôle.
+  const creditMatches = useMemo(() => {
+    if (!nq || artistMatches.length > 0) return []
+    const tokens = nq.split(/\s+/).filter(Boolean)
+    const titleIds = new Set(titleMatches.map(s => s.id))
+    const out: { song: NormSong; credit: Credit }[] = []
+    for (const s of allSongs) {
+      if (!hasContent(s) || !Array.isArray(s.credits) || titleIds.has(s.id)) continue
+      const credit = s.credits.find(c => { const n = normalize(c.nom); return tokens.every(tk => n.includes(tk)) })
+      if (credit) out.push({ song: s, credit })
+    }
+    return out.sort((a, b) => a.song.artiste.localeCompare(b.song.artiste) || a.song.titre.localeCompare(b.song.titre))
+  }, [allSongs, nq, artistMatches, titleMatches])
+
   const lyricsMatches = useMemo(() => {
     if (!nq) return []
     const titleIds = new Set(titleMatches.map(s => s.id))
     return allSongs.filter(s => !titleIds.has(s.id) && s._nParoles.includes(nq))
   }, [allSongs, nq, titleMatches])
 
-  const noResults = nq && artistMatches.length === 0 && titleMatches.length === 0 && lyricsMatches.length === 0
+  const noResults = nq && artistMatches.length === 0 && titleMatches.length === 0 && creditMatches.length === 0 && lyricsMatches.length === 0
 
   const artistAlbums = selectedArtist
     ? Array.from(new Set(allSongs.filter(s => s.artiste === selectedArtist && hasContent(s)).map(s => s.album))).sort()
@@ -218,6 +235,25 @@ export default function SearchTab({ isAdmin, favorites, onSelectSong, onToggleFa
  isAdmin={isAdmin}
                     key={song.id}
                     song={song}
+                    isFavorite={favorites.includes(song.id)}
+                    onSelect={() => onSelectSong(song, albumPlaylist(song))}
+                    onToggleFavorite={() => onToggleFavorite(song.id)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {creditMatches.length > 0 && (
+            <div>
+              <p className="text-xs text-muted font-medium mb-2 px-1">FONTI</p>
+              <div className="space-y-2">
+                {creditMatches.map(({ song, credit }) => (
+                  <SongCard
+                    isAdmin={isAdmin}
+                    key={song.id}
+                    song={song}
+                    subtitle={`${credit.nom}${credit.roles.length ? ` (${roleLabels(credit.roles).join(', ')})` : ''} · ${song.artiste}`}
                     isFavorite={favorites.includes(song.id)}
                     onSelect={() => onSelectSong(song, albumPlaylist(song))}
                     onToggleFavorite={() => onToggleFavorite(song.id)}

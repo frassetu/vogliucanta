@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Loader } from 'lucide-react'
 import SongFlags from './SongFlags'
 import { normalize } from '@/lib/format'
+import CreditsEditor from './CreditsEditor'
+import { Credit, knownCreditNames } from '@/lib/credits'
 
 export interface EditorForm {
   artiste: string
@@ -15,6 +17,7 @@ export interface EditorForm {
   traduction: string
   instrumentale: boolean
   verifiee: boolean
+  credits: Credit[]
 }
 
 interface Props {
@@ -25,7 +28,7 @@ interface Props {
   saving: boolean
   error?: string
   // Catalogue (toujours à jour) servant aux suggestions d'artistes et de dischettu
-  catalog?: { artiste: string; album: string | null; annee: number | null }[]
+  catalog?: { artiste: string; album: string | null; annee: number | null; credits?: Credit[] | null }[]
 }
 
 // Éditeur de chanson en plein écran, partagé par la page des paroles (crayon) et l'onglet Canzoni :
@@ -35,7 +38,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
   // true pendant la saisie des paroles : on replie les champs pour laisser toute la place au texte
   const [writing, setWriting] = useState(false)
   // Onglet affiché sous les champs : paroles ou traduction (même structure de lignes que les paroles)
-  const [tab, setTab] = useState<'paroles' | 'traduction'>('paroles')
+  const [tab, setTab] = useState<'paroles' | 'traduction' | 'fonti'>('paroles')
   const countLines = (t: string) => (t.trim() ? t.trim().split('\n').length : 0)
   const nbParoles = countLines(form.paroles)
   const nbTrad = countLines(form.traduction)
@@ -58,6 +61,8 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
       vv?.removeEventListener('scroll', update)
     }
   }, [])
+
+  const knownNames = useMemo(() => knownCreditNames(catalog), [catalog])
 
   const closeSoon = () => setTimeout(() => setFocus(null), 150)
 
@@ -173,33 +178,42 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
               onChange={(v) => onChange(v)}
             />
           </div>
-          {!form.instrumentale && (
-            <>
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="flex rounded-lg bg-card border border-border p-0.5">
-                  {(['paroles', 'traduction'] as const).map(t => (
-                    <button key={t} type="button" onClick={() => setTab(t)}
-                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${tab === t ? 'bg-accent text-white' : 'text-text-muted'}`}>
-                      {t === 'paroles' ? 'Paroddi' : 'Traduzzioni'}
-                    </button>
-                  ))}
+          {(() => {
+            // Une instrumentale n'a ni paroles ni traduction, mais peut avoir des fonti (compositeur…)
+            const cur = form.instrumentale ? 'fonti' : tab
+            const tabs = form.instrumentale ? (['fonti'] as const) : (['paroles', 'traduction', 'fonti'] as const)
+            return (
+              <>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex rounded-lg bg-card border border-border p-0.5">
+                    {tabs.map(t => (
+                      <button key={t} type="button" onClick={() => { setWriting(false); setTab(t) }}
+                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${cur === t ? 'bg-accent text-white' : 'text-text-muted'}`}>
+                        {t === 'paroles' ? 'Paroddi' : t === 'traduction' ? 'Traduzzioni' : `Fonti${form.credits.length ? ` · ${form.credits.length}` : ''}`}
+                      </button>
+                    ))}
+                  </div>
+                  {cur !== 'fonti' && (nbTrad > 0 || cur === 'traduction') && (
+                    <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
+                      Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}
+                    </span>
+                  )}
                 </div>
-                {(nbTrad > 0 || tab === 'traduction') && (
-                  <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
-                    Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}
-                  </span>
+                {cur === 'fonti' ? (
+                  <CreditsEditor value={form.credits} onChange={credits => onChange({ credits })} known={knownNames} className="flex-1 min-h-0 overflow-y-auto pb-6" />
+                ) : (
+                  <textarea
+                    value={cur === 'paroles' ? form.paroles : form.traduction}
+                    onChange={e => onChange(cur === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })}
+                    onFocus={() => setWriting(true)}
+                    onBlur={() => setWriting(false)}
+                    placeholder={cur === 'paroles' ? 'Paroddi' : (form.paroles.trim() ? 'Mittiti a traduzzioni quì…' : 'Mittiti i paroddi prima')}
+                    className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"
+                  />
                 )}
-              </div>
-              <textarea
-                value={tab === 'paroles' ? form.paroles : form.traduction}
-                onChange={e => onChange(tab === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })}
-                onFocus={() => setWriting(true)}
-                onBlur={() => setWriting(false)}
-                placeholder={tab === 'paroles' ? 'Paroddi' : (form.paroles.trim() ? 'Mittiti a traduzzioni quì…' : 'Mittiti i paroddi prima')}
-                className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"
-              />
-            </>
-          )}
+              </>
+            )
+          })()}
         </div>
       </div>
     </div>
