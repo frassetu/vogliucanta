@@ -16,7 +16,8 @@ import TracklistPaste from './TracklistPaste'
 import CreditsMark from './CreditsMark'
 import MissingMark from './MissingMark'
 import CreditsEditor from './CreditsEditor'
-import { Credit, hasCredits, formatCredits, knownCreditNames } from '@/lib/credits'
+import CreditsManager from './CreditsManager'
+import { Credit, hasCredits, formatCredits, knownCreditNames, mergeCredits } from '@/lib/credits'
 
 interface Props {
   isAdmin: boolean
@@ -25,7 +26,7 @@ interface Props {
   onClose: () => void
 }
 
-type AdminTab = 'stats' | 'browse' | 'add' | 'import' | 'history'
+type AdminTab = 'stats' | 'browse' | 'add' | 'import' | 'history' | 'credits'
 type ArtView = 'artists' | 'albums' | 'songs'
 type SongFilter = 'all' | 'miss' | 'ins' | 'todo' | 'trad' | 'cred'
 
@@ -96,6 +97,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [bulkEditOpen, setBulkEditOpen] = useState(false)
   const [bulkArtiste, setBulkArtiste] = useState('')
+  const [bulkCredits, setBulkCredits] = useState<Credit[]>([])
   const [bulkAlbum, setBulkAlbum] = useState('')
   const [bulkAnnee, setBulkAnnee] = useState('')
   const [bulkEditing, setBulkEditing] = useState(false)
@@ -322,7 +324,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   }
 
   const handleBulkEdit = async () => {
-    if (selectedIds.size === 0 || (!bulkArtiste.trim() && !bulkAlbum.trim() && !bulkAnnee.trim())) return
+    if (selectedIds.size === 0 || (!bulkArtiste.trim() && !bulkAlbum.trim() && !bulkAnnee.trim() && bulkCredits.length === 0)) return
     setBulkEditing(true)
     const targets = songs.filter(s => selectedIds.has(s.id))
     await Promise.all(targets.map(s => fetch('/api/admin', {
@@ -337,6 +339,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
         annee: bulkAnnee.trim() ? parseInt(bulkAnnee) : (s.annee ?? null),
         numero: (s as any).numero ?? null,
         paroles: s.paroles ?? null,
+        // Fonti : les personnes choisies sont AJOUTÉES à celles que chaque chanson a déjà
+        ...(bulkCredits.length ? { credits: mergeCredits(s.credits, bulkCredits) } : {}),
       }),
     })))
     setBulkEditing(false)
@@ -344,6 +348,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     setBulkArtiste('')
     setBulkAlbum('')
     setBulkAnnee('')
+    setBulkCredits([])
     setSelectedIds(new Set())
     invalidateSongs()
     loadSongs(search)
@@ -442,6 +447,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
     if (t === 'import') setImportStatus({ state: 'idle' })
     if (t === 'stats') loadStats()
     if (t === 'history') { setHistoryQuery(''); loadHistory() }
+    if (t === 'credits') loadSongs('')
     if (t === 'browse') { setSearch(''); setSelectedIds(new Set()); setByArtist(true); loadChecks(); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null); setRowLimit(100); loadSongs('') }
   }
 
@@ -723,6 +729,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
   const menuItems: { id: AdminTab | 'logout'; label: string; icon: JSX.Element }[] = [
     { id: 'stats', label: 'Statistichi', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'browse', label: 'Canzoni', icon: <Pencil className="w-4 h-4" /> },
+    { id: 'credits', label: 'Fonti', icon: <CreditsMark className="w-4 h-4" /> },
     { id: 'import', label: 'Impurtà', icon: <Upload className="w-4 h-4" /> },
     { id: 'history', label: 'Sguassati', icon: <Trash2 className="w-4 h-4" /> },
   ]
@@ -1236,7 +1243,11 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
                       className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
                     <input value={bulkAnnee} onChange={e => setBulkAnnee(e.target.value)} placeholder="Nova annata" type="number" inputMode="numeric"
                       className="w-full px-3 py-2 rounded-lg bg-bg border border-border text-text text-base outline-none placeholder:text-muted focus:border-accent" />
-                    <button onClick={handleBulkEdit} disabled={bulkEditing || (!bulkArtiste.trim() && !bulkAlbum.trim() && !bulkAnnee.trim())}
+                    <div className="pt-1">
+                      <p className="text-text-muted text-xs mb-1.5">Fonti da aghjunghje</p>
+                      <CreditsEditor value={bulkCredits} onChange={setBulkCredits} known={knownNames} />
+                    </div>
+                    <button onClick={handleBulkEdit} disabled={bulkEditing || (!bulkArtiste.trim() && !bulkAlbum.trim() && !bulkAnnee.trim() && bulkCredits.length === 0)}
                       className="w-full py-2.5 rounded-lg accent-gradient text-white text-sm font-medium disabled:opacity-40 flex items-center justify-center gap-2">
                       {bulkEditing && <Loader className="w-4 h-4 animate-spin" />}
                       Applicà
@@ -1258,6 +1269,12 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose }: Prop
             {!loading && !byArtist && (search.trim() || filter !== 'all') && visibleSongs.length === 0 && (
               <p className="text-center text-muted py-10">Nisunu risultatu</p>
             )}
+          </div>
+        )}
+
+        {tab === 'credits' && (
+          <div className="pb-32">
+            <CreditsManager songs={songs} onChanged={() => { invalidateSongs(); loadSongs('') }} />
           </div>
         )}
 

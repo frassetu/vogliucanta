@@ -9,7 +9,7 @@ interface Props {
   value: Credit[]
   onChange: (v: Credit[]) => void
   // Noms déjà connus (autocomplétion : évite « J.-P. Poletti » et « Jean-Paul Poletti » en double)
-  known: { nom: string; count: number }[]
+  known: { nom: string; count: number; roles?: CreditRole[] }[]
   className?: string
 }
 
@@ -24,7 +24,9 @@ export default function CreditsEditor({ value, onChange, known, className = '' }
   const add = (nom: string) => {
     const n = nom.trim().replace(/\s+/g, ' ')
     if (!n || taken.has(normalize(n))) { setText(''); return }
-    onChange([...value, { nom: n, roles: [] }])
+    // Une personne déjà connue reprend son rôle habituel (ex. toujours producteur) ; une nouvelle démarre sans rôle
+    const usual = known.find(k => normalize(k.nom) === normalize(n))
+    onChange([...value, { nom: usual?.nom ?? n, roles: usual?.roles ?? [] }])
     setText('')
   }
   const toggle = (i: number, role: CreditRole) =>

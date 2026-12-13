@@ -5,6 +5,8 @@ import { Song, hasContent, hasTranslation } from '@/lib/supabase'
 import VerifiedBadge from './VerifiedBadge'
 import InstrumentalMark from './InstrumentalMark'
 import TranslationMark from './TranslationMark'
+import CreditsMark from './CreditsMark'
+import { hasCredits } from '@/lib/credits'
 import { getColor, getInitials } from '@/lib/format'
 
 interface Props {
@@ -61,6 +63,7 @@ export default function SongCard({ song, isFavorite, onSelect, onToggleFavorite,
       )}
       {song.instrumentale && <InstrumentalMark className="w-4 h-4" />}
       {!song.instrumentale && hasTranslation(song) && <TranslationMark />}
+      {isAdmin && hasCredits(song) && <CreditsMark />}
       {song.epinglee && <Pin className="w-4 h-4 flex-shrink-0 text-accent fill-accent" aria-label="Appuntata" />}
       <button
         onClick={e => { e.stopPropagation(); onToggleFavorite() }}
