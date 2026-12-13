@@ -65,3 +65,28 @@ export function findHighlightRanges(text: string | null | undefined, query: stri
   }
   return ranges
 }
+
+// Tous les mots tapés doivent se retrouver dans le texte, dans n'importe quel ordre, sans tenir compte
+// des accents, des majuscules ni des apostrophes (même règle que la recherche d'Accolta).
+export function matchesAllTokens(haystack: string | null | undefined, query: string): boolean {
+  const tokens = normalize(query).split(/\s+/).filter(Boolean)
+  if (tokens.length === 0) return false
+  const h = normalize(haystack)
+  return tokens.every(t => h.includes(t))
+}
+
+// Propositions pendant la frappe : d'abord ce qui COMMENCE par le premier mot tapé, puis le reste.
+export function suggestStrings(list: string[], typed: string, max = 6): string[] {
+  const q = normalize(typed).trim()
+  if (!q) return []
+  const first = q.split(/\s+/)[0]
+  const starts: string[] = []
+  const contains: string[] = []
+  for (const item of list) {
+    if (normalize(item).trim() === q) continue // déjà tapé en entier
+    if (!matchesAllTokens(item, typed)) continue
+    if (normalize(item).startsWith(first)) starts.push(item)
+    else contains.push(item)
+  }
+  return [...starts.sort((a, b) => a.localeCompare(b)), ...contains.sort((a, b) => a.localeCompare(b))].slice(0, max)
+}
