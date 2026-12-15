@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { Loader } from 'lucide-react'
 import SongFlags from './SongFlags'
 import { normalize } from '@/lib/format'
 import CreditsEditor from './CreditsEditor'
+import RefrainButton from './RefrainButton'
 import { Credit, knownCreditNames } from '@/lib/credits'
 
 export interface EditorForm {
@@ -62,6 +63,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
     }
   }, [])
 
+  const taRef = useRef<HTMLTextAreaElement>(null)
   const knownNames = useMemo(() => knownCreditNames(catalog), [catalog])
 
   const closeSoon = () => setTimeout(() => setFocus(null), 150)
@@ -193,6 +195,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                       </button>
                     ))}
                   </div>
+                  {cur === 'paroles' && <RefrainButton textareaRef={taRef} value={form.paroles} onChange={paroles => onChange({ paroles })} />}
                   {cur !== 'fonti' && (nbTrad > 0 || cur === 'traduction') && (
                     <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
                       Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}
@@ -203,6 +206,10 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                   <CreditsEditor value={form.credits} onChange={credits => onChange({ credits })} known={knownNames} className="flex-1 min-h-0 overflow-y-auto pb-6" />
                 ) : (
                   <textarea
+                    ref={taRef}
+                    // Paroles en corse : pas de correction automatique ni de soulignement orthographique
+                    autoCorrect={cur === 'paroles' ? 'off' : undefined}
+                    spellCheck={cur === 'paroles' ? false : undefined}
                     value={cur === 'paroles' ? form.paroles : form.traduction}
                     onChange={e => onChange(cur === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })}
                     onFocus={() => setWriting(true)}

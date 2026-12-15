@@ -4,6 +4,7 @@ import { supabase, Song } from '@/lib/supabase'
 import { songSlug, idFromSlug } from '@/lib/slug'
 import { SITE_URL } from '@/lib/site'
 import TrackView from '@/components/TrackView'
+import { parseRefrain, sliceNodes } from '@/lib/lyrics'
 
 // Page publique d'une chanson, générée à la demande puis gardée en cache 24 h.
 // C'est elle que Google indexe (le reste de l'appli est une seule page).
@@ -95,18 +96,29 @@ export default async function SongPage({ params }: Params) {
       {hasTrad(song) ? (
         // Avec traduction : chaque ligne de paroles est suivie de sa traduction (même numéro de ligne), en bleu.
         <div className="lyrics-text mt-6">
-          {(song.paroles || '').split('\n').map((line, i) => {
-            const t = ((song.traduction || '').split('\n')[i] || '').trim()
-            return (
-              <div key={i}>
-                <div>{line || '\u00A0'}</div>
-                {t && <div className="italic" style={{ color: '#1d9bf0', fontSize: '0.9em' }}>{t}</div>}
-              </div>
-            )
-          })}
+          {(() => {
+            const { plain, ranges } = parseRefrain(song.paroles || '')
+            let offset = 0
+            return plain.split('\n').map((line, i) => {
+              const start = offset
+              offset += line.length + 1
+              const t = ((song.traduction || '').split('\n')[i] || '').trim()
+              return (
+                <div key={i}>
+                  <div>{line ? sliceNodes(plain, start, start + line.length, ranges, [], `l${i}`) : '\u00A0'}</div>
+                  {t && <div className="italic" style={{ color: '#1d9bf0', fontSize: '0.9em' }}>{t}</div>}
+                </div>
+              )
+            })
+          })()}
         </div>
       ) : hasLyrics(song) ? (
-        <div className="lyrics-text mt-6">{song.paroles}</div>
+        <div className="lyrics-text mt-6">
+          {(() => {
+            const { plain, ranges } = parseRefrain(song.paroles || '')
+            return sliceNodes(plain, 0, plain.length, ranges, [], 'p')
+          })()}
+        </div>
       ) : song.instrumentale ? (
         <p className="mt-8 text-text font-display font-semibold text-lg">Instrumentali</p>
       ) : (

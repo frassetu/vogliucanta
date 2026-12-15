@@ -7,6 +7,7 @@ import { getAllSongs } from '@/lib/songs'
 import { getColor, getInitials, normalize } from '@/lib/format'
 import SongCard from './SongCard'
 import { Credit, roleLabels } from '@/lib/credits'
+import { stripRefrain } from '@/lib/lyrics'
 import { SearchState } from '@/app/page'
 import { useSongsVersion } from '@/hooks/useSongsVersion'
 
@@ -53,7 +54,7 @@ export default function SearchTab({ isAdmin, favorites, onSelectSong, onToggleFa
         _nArtiste: normalize(s.artiste),
         _nTitre: normalize(s.titre),
         _nAlbum: normalize(s.album),
-        _nParoles: normalize(s.paroles),
+        _nParoles: normalize(stripRefrain(s.paroles)),
       })))
       setLoading(false)
     }

@@ -13,6 +13,7 @@ import SongFlags from './SongFlags'
 import SongEditor from './SongEditor'
 import AnalyticsOptOut from './AnalyticsOptOut'
 import TracklistPaste from './TracklistPaste'
+import RefrainButton from './RefrainButton'
 import CreditsMark from './CreditsMark'
 import MissingMark from './MissingMark'
 import CreditsEditor from './CreditsEditor'
@@ -74,6 +75,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
   const [rowLimit, setRowLimit] = useState(100)
   const [artView, setArtView] = useState<ArtView>('artists')
   const letterRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const artistRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  const returnToArtist = useRef<string | null>(null)
   const [artSelArtist, setArtSelArtist] = useState<string | null>(null)
   const [artSelAlbum, setArtSelAlbum] = useState<string | null>(null)
   const [email, setEmail] = useState('')
@@ -107,6 +110,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
   const [loggingIn, setLoggingIn] = useState(false)
   const [tracks, setTracks] = useState<{ numero: string; titre: string }[]>([{ numero: '', titre: '' }])
   const [pasteOpen, setPasteOpen] = useState(false)
+  const paroleRef = useRef<HTMLTextAreaElement>(null)
   const [forceSyncing, setForceSyncing] = useState(false)
   const [forceSyncProgress, setForceSyncProgress] = useState<{ done: number; total: number } | null>(null)
   const [forceSyncError, setForceSyncError] = useState('')
@@ -114,6 +118,14 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
   useEffect(() => {
     if (isAdmin) { loadSongs(); loadStats(); loadChecks() }
   }, [isAdmin])
+
+  // Retour à la liste des artistes : on se replace sur l'artiste qu'on vient de quitter (et non en haut, sur le A)
+  useEffect(() => {
+    if (artView !== 'artists' || !returnToArtist.current) return
+    const el = artistRefs.current[returnToArtist.current]
+    returnToArtist.current = null
+    el?.scrollIntoView({ block: 'center' })
+  }, [artView])
 
   // Rafraîchissement en tirant vers le bas : recharge ce que l'onglet affiche
   useEffect(() => {
@@ -407,7 +419,8 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
       const ws = XLSX.utils.json_to_sheet(rows, { header: fields.map(f => headerLabels[f]) })
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, 'Canzoni')
-      XLSX.writeFile(wb, `vogliucanta_export_${new Date().toISOString().slice(0, 10)}.xlsx`)
+      // compression : sans cette option, SheetJS écrit le fichier non compressé (3 à 4 fois plus gros)
+      XLSX.writeFile(wb, `vogliucanta_export_${new Date().toISOString().slice(0, 10)}.xlsx`, { compression: true })
     }
     setExporting(false)
   }
@@ -799,7 +812,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
               <VerifiedBadge color="#22c55e" className="w-5 h-5" />
               <h3 className="font-display font-bold text-text truncate">{dateEditor.artiste}</h3>
             </div>
-            <p className="text-text-muted text-xs">Tutte e paroddi sò cumplete. Data di l'ultima verificazione di a discugrafia :</p>
+            <p className="text-text-muted text-xs">{artistInfo.get(dateEditor.artiste) && artistInfo.get(dateEditor.artiste)!.missing === 0 ? "Tutte e paroddi sò cumplete. " : ''}Data di l'ultima verificazione di a discugrafia :</p>
             <input type="date" value={dateEditor.value}
               max={new Date().toLocaleDateString('en-CA')}
               onChange={(e) => setDateEditor(d => d ? { ...d, value: e.target.value } : d)}
@@ -817,7 +830,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
             <div className="flex justify-between">
               <button onClick={() => setDateEditor(null)} className="text-muted text-sm py-1">Annullà</button>
               {artistChecks[dateEditor.artiste] && (
-                <button disabled={dateSaving} onClick={() => saveCheck(dateEditor.artiste, null)} className="text-red-400 text-sm py-1">Caccià a data</button>
+                <button disabled={dateSaving} onClick={() => saveCheck(dateEditor.artiste, null)} className="px-3 py-2 rounded-xl border border-red-400/40 text-red-400 text-sm">Caccià a data</button>
               )}
             </div>
           </div>
@@ -1042,8 +1055,11 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                   />
                   {!form.instrumentale && (
                     <div>
-                      <label className="text-text-muted text-xs mb-1.5 block">Paroles</label>
-                      <textarea value={form.paroles} onChange={(e) => setForm((f) => ({ ...f, paroles: e.target.value }))}
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-text-muted text-xs">Paroles</label>
+                        <RefrainButton textareaRef={paroleRef} value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
+                      </div>
+                      <textarea ref={paroleRef} autoCorrect="off" spellCheck={false} value={form.paroles} onChange={(e) => setForm((f) => ({ ...f, paroles: e.target.value }))}
                         placeholder="Mittiti i paroddi quì…" rows={10}
                         className="w-full px-4 py-3 rounded-xl bg-card border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors resize-none" />
                     </div>
@@ -1087,7 +1103,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
               ] as { id: SongFilter; label: JSX.Element; n: number }[]).map((f, idx) => (
                 <Fragment key={f.id}>
                   <button
-                    onClick={() => { setFilter(filter === f.id ? 'all' : f.id); setRowLimit(100); setSelectedIds(new Set()); setArtView('artists'); setArtSelArtist(null); setArtSelAlbum(null) }}
+                    onClick={() => { setFilter(filter === f.id ? 'all' : f.id); setRowLimit(100); setSelectedIds(new Set()) }}
                     aria-label={f.id === 'trad' ? 'Senza traduzzioni' : f.id === 'cred' ? 'Senza fonti' : f.id === 'todo' ? 'Da verificà' : f.id === 'ins' ? 'Instrumentali' : f.id === 'miss' ? 'Senza paroddi' : 'Tutti'}
                     className={`h-8 px-3 rounded-full border text-xs flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 transition-colors ${filter === f.id ? 'bg-accent border-accent text-white' : 'bg-card border-border text-text-muted'}`}>
                     {f.label}
@@ -1141,7 +1157,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                 <button
                   onClick={() => {
                     if (artView === 'songs') { setArtView('albums'); setSelectedIds(new Set()) }
-                    else { setArtView('artists'); setArtSelArtist(null) }
+                    else { returnToArtist.current = artSelArtist; setArtView('artists'); setArtSelArtist(null) }
                   }}
                   className="w-8 h-8 rounded-xl bg-card flex items-center justify-center flex-shrink-0">
                   <ChevronLeft className="w-4 h-4 text-text" />
@@ -1180,17 +1196,18 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                           const complete = !!info && info.total > 0 && info.missing === 0
                           const checked = artistChecks[name]
                           return (
-                            <div key={name} role="button" tabIndex={0}
+                            <div key={name} role="button" tabIndex={0} ref={el => { artistRefs.current[name] = el }}
                               onClick={() => { setArtSelArtist(name); setArtView('albums') }}
                               className="w-full flex items-center gap-3 p-3 rounded-xl bg-card hover:bg-border transition-colors text-left cursor-pointer">
                               <div className="flex-1 min-w-0">
                                 <p className="text-text text-sm font-medium flex items-center gap-1.5 min-w-0">
                                   <span className="truncate">{name}</span>
-                                  {complete && (
+                                  {(complete || checked) && (
                                     <button aria-label="Data di verificazione"
                                       onClick={(e) => { e.stopPropagation(); setDateError(''); setDateEditor({ artiste: name, value: checked || '' }) }}
                                       className="flex-shrink-0 p-1 -m-1">
-                                      <VerifiedBadge color="#22c55e" className="w-[18px] h-[18px]" />
+                                      {/* Vert = discographie complète ; orange = une date existe mais il manque des paroles */}
+                                      <VerifiedBadge color={complete ? '#22c55e' : '#fb923c'} className="w-[18px] h-[18px]" />
                                     </button>
                                   )}
                                   {info && info.missing > 0 && <MissingMark count={info.missing} label="Paroddi mancanti" />}
@@ -1201,7 +1218,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                                 <p className="text-muted text-xs truncate">
                                   {count} {count > 1 ? 'canzoni' : 'canzona'}{info?.last ? ` · ${info.last.annee} - ${info.last.album}` : ''}
                                 </p>
-                                {complete && checked && <p className="text-xs text-green-400">Verificatu u {fmtDate(checked)}</p>}
+                                {checked && <p className={`text-xs ${complete ? 'text-green-400' : 'text-orange-400'}`}>Verificatu u {fmtDate(checked)}{complete ? '' : ' · paroddi mancanti'}</p>}
                               </div>
                               <ChevronLeft className="w-4 h-4 text-muted rotate-180 flex-shrink-0" />
                             </div>

@@ -15,6 +15,7 @@ import { Song, trackView, hasTranslation } from '@/lib/supabase'
 import { findHighlightRanges } from '@/lib/format'
 import { invalidateSongs, getAllSongs } from '@/lib/songs'
 import { songSlug } from '@/lib/slug'
+import { parseRefrain, sliceNodes } from '@/lib/lyrics'
 
 
 interface Props {
@@ -61,64 +62,27 @@ function songToForm(song: Song): SongForm {
 // fourni que quand la chanson vient d'un résultat "dans les paroles" de la
 // recherche — jamais pour un match titre/artiste/album).
 function renderParoles(text: string, highlightQuery?: string, translation?: string | null) {
+  // Les refrains ({{…}}) sont lus d'abord : tout le reste (surlignage, lignes) travaille sur le texte sans marques.
+  const { plain, ranges: refrains } = parseRefrain(text)
+  const highlights = highlightQuery ? findHighlightRanges(plain, highlightQuery) : []
   // Avec traduction : chaque ligne de paroles est suivie de sa traduction (même numéro de ligne), en bleu.
-  if (translation && translation.trim()) {
-    const rangesT = highlightQuery ? findHighlightRanges(text, highlightQuery) : []
-    const tLines = translation.split('\n')
-    const lines = text.split('\n')
-    const out: ReactNode[] = []
-    let k = 0
-    let offset = 0
-    lines.forEach((line, i) => {
-      const lineStart = offset
-      const lineEnd = offset + line.length
-      offset = lineEnd + 1
-      let pos = lineStart
-      for (const [s0, e0] of rangesT) {
-        const a0 = Math.max(s0, lineStart)
-        const b0 = Math.min(e0, lineEnd)
-        if (b0 <= a0) continue
-        if (a0 > pos) out.push(<Fragment key={k++}>{text.slice(pos, a0)}</Fragment>)
-        out.push(<mark key={k++} className="bg-accent/40 text-text rounded px-0.5">{text.slice(a0, b0)}</mark>)
-        pos = b0
-      }
-      if (pos < lineEnd) out.push(<Fragment key={k++}>{text.slice(pos, lineEnd)}</Fragment>)
-      const t = (tLines[i] || '').trim()
-      if (t) {
-        out.push(<span key={k++} className="block italic" style={{ color: '#1d9bf0', fontSize: '0.9em', lineHeight: 1.45 }}>{t}</span>)
-      } else if (i < lines.length - 1) {
-        out.push(<br key={k++} />)
-      }
-    })
-    return out
-  }
-
-  const ranges = highlightQuery ? findHighlightRanges(text, highlightQuery) : []
-  const segments: { text: string; highlight: boolean }[] = []
-  let pos = 0
-  for (const [start, end] of ranges) {
-    if (start > pos) segments.push({ text: text.slice(pos, start), highlight: false })
-    segments.push({ text: text.slice(start, end), highlight: true })
-    pos = end
-  }
-  if (pos < text.length) segments.push({ text: text.slice(pos), highlight: false })
-
-  let key = 0
-  const nodes: ReactNode[] = []
-  segments.forEach(seg => {
-    const lines = seg.text.split('\n')
-    lines.forEach((line, i) => {
-      if (line) {
-        nodes.push(
-          seg.highlight
-            ? <mark key={key++} className="bg-accent/40 text-text rounded px-0.5">{line}</mark>
-            : <Fragment key={key++}>{line}</Fragment>
-        )
-      }
-      if (i < lines.length - 1) nodes.push(<br key={key++} />)
-    })
+  const tLines = translation && translation.trim() ? translation.split('\n') : null
+  const lines = plain.split('\n')
+  const out: ReactNode[] = []
+  let offset = 0
+  lines.forEach((line, i) => {
+    const lineStart = offset
+    const lineEnd = offset + line.length
+    offset = lineEnd + 1
+    out.push(...sliceNodes(plain, lineStart, lineEnd, refrains, highlights, `l${i}`))
+    const t = tLines ? (tLines[i] || '').trim() : ''
+    if (t) {
+      out.push(<span key={`t${i}`} className="block italic" style={{ color: '#1d9bf0', fontSize: '0.9em', lineHeight: 1.45 }}>{t}</span>)
+    } else if (i < lines.length - 1) {
+      out.push(<br key={`b${i}`} />)
+    }
   })
-  return nodes
+  return out
 }
 
 export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack, isAdmin, hasPrev, hasNext, onPrev, onNext, highlightQuery, onGoToArtist, onGoToAlbum }: Props) {
