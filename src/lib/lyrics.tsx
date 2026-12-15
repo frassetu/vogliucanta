@@ -1,8 +1,7 @@
 import { Fragment, ReactNode } from 'react'
 
-// Refrains : un passage des paroles entouré de {{ et }} s'affiche en gras et en couleur.
+// Refrains : un passage des paroles entouré de {{ et }} s'affiche en gras et en orange (couleur d'accent de l'appli).
 // Les marques restent dans le texte des paroles (l'éditeur les pose avec le bouton « Rifrain »).
-export const REFRAIN_COLOR = '#FFA94D'
 const OPEN = '{{'
 const CLOSE = '}}'
 
@@ -45,7 +44,7 @@ export function sliceNodes(plain: string, a: number, b: number, refrains: Range[
     const inRefrain = refrains.some(([rs, re]) => s >= rs && e <= re)
     const inHighlight = highlights.some(([hs, he]) => s >= hs && e <= he)
     let node: ReactNode = plain.slice(s, e)
-    if (inRefrain) node = <strong style={{ color: REFRAIN_COLOR, fontWeight: 700 }}>{node}</strong>
+    if (inRefrain) node = <strong className="text-accent font-bold">{node}</strong>
     if (inHighlight) node = <mark className="bg-accent/40 text-text rounded px-0.5">{node}</mark>
     out.push(<Fragment key={`${keyBase}-${i}`}>{node}</Fragment>)
   }

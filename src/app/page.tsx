@@ -334,6 +334,7 @@ export default function App() {
       <div className={showAdmin ? '' : 'hidden'}>
         <AdminPanel
           refreshTick={adminTick}
+          onOpenSong={(song, list) => handleSelectSong(song, list)}
           onClose={() => setShowAdmin(false)}
           isAdmin={isAdmin}
           onLogin={() => {
@@ -361,7 +362,7 @@ export default function App() {
             song={selectedSong}
             isFavorite={favorites.includes(selectedSong.id)}
             onToggleFavorite={() => toggleFavorite(selectedSong.id)}
-            onBack={() => { setSelectedSong(null); setHighlightQuery('') }}
+            onBack={() => { setSelectedSong(null); setHighlightQuery(''); if (showAdmin) setAdminTick(t => t + 1) }}
             isAdmin={isAdmin}
             hasPrev={selectedIdx > 0}
             hasNext={selectedIdx >= 0 && selectedIdx < songHistory.length - 1}

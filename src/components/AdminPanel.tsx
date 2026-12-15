@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useMemo, Fragment } from 'react'
+import { useState, useEffect, useRef, useMemo, Fragment, useLayoutEffect } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info, ClipboardPaste } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
 import { sanitizeSearch, normalize, matchesAllTokens, suggestStrings } from '@/lib/format'
@@ -26,6 +26,7 @@ interface Props {
   onLogout: () => void
   onClose: () => void
   refreshTick?: number
+  onOpenSong?: (song: Song, playlist: Song[]) => void
 }
 
 type AdminTab = 'stats' | 'browse' | 'add' | 'import' | 'history' | 'credits'
@@ -54,7 +55,7 @@ const matchFilter = (s: Song, f: SongFilter) =>
 
 const emptyForm = { artiste: '', album: '', numero: '', titre: '', annee: '', paroles: '', traduction: '', instrumentale: false, verifiee: false, credits: [] as Credit[] }
 
-export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refreshTick }: Props) {
+export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refreshTick, onOpenSong }: Props) {
   const [tab, setTab] = useState<AdminTab>('browse')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bulkRows, setBulkRows] = useState('5')
@@ -120,11 +121,17 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
   }, [isAdmin])
 
   // Retour à la liste des artistes : on se replace sur l'artiste qu'on vient de quitter (et non en haut, sur le A)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (artView !== 'artists' || !returnToArtist.current) return
     const el = artistRefs.current[returnToArtist.current]
     returnToArtist.current = null
-    el?.scrollIntoView({ block: 'center' })
+    if (!el) return
+    // Défilement instantané (la page a « scroll-behavior: smooth » : sans ça on verrait la liste glisser depuis le haut)
+    const root = document.documentElement
+    const prev = root.style.scrollBehavior
+    root.style.scrollBehavior = 'auto'
+    el.scrollIntoView({ block: 'center' })
+    root.style.scrollBehavior = prev
   }, [artView])
 
   // Rafraîchissement en tirant vers le bas : recharge ce que l'onglet affiche
@@ -315,7 +322,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
           {selectedIds.has(song.id) && <span className="text-white text-[10px]">✓</span>}
         </div>
       </button>
-      <div className="flex-1 min-w-0">
+      <div role="button" tabIndex={0} onClick={() => onOpenSong?.(song, selectableSongs)} className="flex-1 min-w-0 cursor-pointer">
         <p className="text-text text-sm font-medium flex items-center gap-1.5 min-w-0">
           <span className="truncate">{song.titre}</span>
           {song.instrumentale && <InstrumentalMark />}
