@@ -12,6 +12,18 @@ async function trim(cacheName, max) {
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i])
 }
 
+// Copie dans le cache tous les fichiers (JS/CSS/polices) cités par une page HTML de l'appli
+async function precacheAssets(html) {
+  const urls = new Set(['/manifest.json', '/icon-192.png', '/icon-512.png', '/icon.svg', '/apple-touch-icon.png', '/favicon.ico'])
+  const re = /static\/(?:chunks|css|media)\/[^"'\s\\)>]+?\.(?:js|css|woff2?)(?=["'\s\\)>?]|$)/g
+  for (const m of html.matchAll(re)) urls.add('/_next/' + m[0])
+  const st = await caches.open(STATIC)
+  await Promise.all([...urls].map(async u => {
+    if (await st.match(u)) return
+    try { await st.add(u) } catch (e) { /* tant pis : le fichier sera mis en cache à l'usage */ }
+  }))
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     try {
@@ -20,12 +32,7 @@ self.addEventListener('install', event => {
         const html = await res.clone().text()
         const pages = await caches.open(PAGES)
         await pages.put('/', res)
-        // Tous les fichiers (JS/CSS/polices) cités par la page : copiés tout de suite pour le mode hors ligne
-        const urls = new Set(['/manifest.json', '/icon-192.png', '/icon-512.png', '/icon.svg', '/apple-touch-icon.png', '/favicon.ico'])
-        const re = /static\/(?:chunks|css|media)\/[^"'\s\\)>]+?\.(?:js|css|woff2?)(?=["'\s\\)>?]|$)/g
-        for (const m of html.matchAll(re)) urls.add('/_next/' + m[0])
-        const st = await caches.open(STATIC)
-        await Promise.all([...urls].map(u => st.add(u).catch(() => {})))
+        await precacheAssets(html)
       }
     } catch (e) { /* installation hors ligne : on continue, le cache se remplira à l'usage */ }
     await self.skipWaiting()
@@ -45,15 +52,34 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))])
 }
 
-async function navigate(req) {
+// Ouverture de l'appli : si la page est déjà en cache, on l'affiche TOUT DE SUITE (même avec un réseau
+// très faible ou instable), puis on la met à jour en arrière-plan pour la prochaine ouverture.
+// Avant, on attendait le réseau jusqu'à 4 s avant de se rabattre sur le cache : d'où l'écran blanc en 3G faible.
+async function navigate(req, event) {
   const pages = await caches.open(PAGES)
   const key = new URL(req.url).pathname
-  try {
-    const res = await withTimeout(fetch(req), 4000)
-    if (res.ok) { pages.put(key, res.clone()).then(() => trim(PAGES, 40)) }
+  const cached = (await pages.match(key)) || (await pages.match('/'))
+
+  const refresh = fetch(req).then(async res => {
+    if (res.ok) {
+      await pages.put(key, res.clone())
+      trim(PAGES, 40)
+      // Les fichiers de la nouvelle version sont mis de côté pour la prochaine ouverture
+      try { await precacheAssets(await res.clone().text()) } catch (e) {}
+    }
     return res
+  })
+
+  if (cached) {
+    refresh.catch(() => {})
+    event.waitUntil(refresh.catch(() => {}))
+    return cached
+  }
+  // Rien en cache (toute première ouverture) : on attend le réseau, avec une limite large
+  try {
+    return await withTimeout(refresh, 15000)
   } catch (e) {
-    return (await pages.match(key)) || (await pages.match('/')) || Response.error()
+    return Response.error()
   }
 }
 
@@ -79,7 +105,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return        // Supabase, polices Google… : non touchés
   if (url.pathname.startsWith('/api/')) return           // l'API reste toujours en direct
-  if (req.mode === 'navigate') { event.respondWith(navigate(req)); return }
+  if (req.mode === 'navigate') { event.respondWith(navigate(req, event)); return }
   if (url.pathname.startsWith('/_next/static/')) { event.respondWith(cacheFirst(req)); return }
   if (/\.(?:png|svg|ico|jpg|jpeg|webp|woff2?|json)$/i.test(url.pathname)) { event.respondWith(staleWhileRevalidate(req)) }
 })
