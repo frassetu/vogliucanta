@@ -27,10 +27,33 @@ export async function importRows(rows: any[]) {
   })).filter((r: any) => r.artiste && r.titre)
 
   // Doublons exacts dans le fichier : on garde la dernière ligne
-  const exactDupKey = (r: any) => `${r.artiste}|||${r.titre}|||${r.album}`
+  // (un même titre avec deux numéros différents dans le même album = deux chansons)
+  const exactDupKey = (r: any) => `${r.artiste}|||${r.titre}|||${r.album}|||${r.numero ?? ''}`
   const seen = new Map<string, any>()
   for (const r of mapped) seen.set(exactDupKey(r), r)
   const deduped = Array.from(seen.values())
+
+  // Ligne sans numéro dans le fichier : si la base ne connaît qu'UNE chanson avec ce titre dans cet album,
+  // on la met à jour (on reprend son numéro) au lieu d'en créer une deuxième.
+  if (deduped.some((r: any) => r.numero === null)) {
+    const known = new Map<string, (number | null)[]>()
+    for (let start = 0; ; start += 1000) {
+      const { data, error } = await supabase.from('chansons').select('artiste,titre,album,numero').order('id').range(start, start + 999)
+      if (error) throw new Error(error.message)
+      for (const s of data || []) {
+        const k = `${s.artiste}|||${s.titre}|||${s.album ?? ''}`
+        const list = known.get(k)
+        if (list) list.push(s.numero ?? null)
+        else known.set(k, [s.numero ?? null])
+      }
+      if (!data || data.length < 1000) break
+    }
+    for (const r of deduped as any[]) {
+      if (r.numero !== null) continue
+      const nums = known.get(`${r.artiste}|||${r.titre}|||${r.album}`)
+      if (nums && nums.length === 1 && nums[0] !== null) r.numero = nums[0]
+    }
+  }
 
   // On regroupe les lignes selon les champs réellement renseignés, et on n'envoie que ceux-là :
   // une colonne absente de l'envoi n'est pas touchée dans la base.
@@ -48,7 +71,7 @@ export async function importRows(rows: any[]) {
   }
 
   for (const list of Array.from(groups.values())) {
-    const { error } = await supabase.from('chansons').upsert(list, { onConflict: 'artiste,titre,album' })
+    const { error } = await supabase.from('chansons').upsert(list, { onConflict: 'artiste,titre,album,numero' })
     if (error) throw new Error(error.message)
   }
 
