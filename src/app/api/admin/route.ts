@@ -233,10 +233,25 @@ export async function POST(req: NextRequest) {
     const hasLyrics = !!(fields.paroles && String(fields.paroles).trim())
     // « Récents » = paroles AJOUTÉES. La date n'est posée que si la chanson n'avait pas de paroles
     // avant ; modifier des paroles déjà présentes ne touche pas à la date.
-    const { data: existing } = await supabase
-      .from('chansons').select('paroles')
-      .eq('artiste', fields.artiste).eq('titre', fields.titre).eq('album', fields.album ?? '')
-      .maybeSingle()
+    // Une chanson = artiste + titre + album + NUMÉRO : deux « Ave Maria » dans le même album sont possibles
+    // si elles ont un numéro de piste différent.
+    const album = fields.album ?? ''
+    const wantedNum = fields.numero === null || fields.numero === undefined || fields.numero === '' ? null : Number(fields.numero)
+    const { data: sameTitle, error: findError } = await supabase
+      .from('chansons').select('id,paroles,numero')
+      .eq('artiste', fields.artiste).eq('titre', fields.titre).eq('album', album)
+    if (findError) return NextResponse.json({ error: findError.message }, { status: 500 })
+    const rows = sameTitle ?? []
+    let existing: { id: number; paroles: string | null; numero: number | null } | null = null
+    if (wantedNum !== null) {
+      // Même numéro = même chanson ; à défaut, l'unique chanson de ce titre qui n'a pas encore de numéro
+      const noNum = rows.filter(r => r.numero === null || r.numero === undefined)
+      existing = rows.find(r => r.numero === wantedNum) ?? (noNum.length === 1 ? noNum[0] : null)
+    } else if (rows.length === 1) {
+      existing = rows[0]
+    } else if (rows.length > 1) {
+      return NextResponse.json({ error: 'Plusieurs chansons portent ce titre dans cet album : précise le numéro.' }, { status: 400 })
+    }
     const hadLyrics = !!(existing?.paroles && String(existing.paroles).trim())
     const insertFields: any = { ...fields }
     // Fonti : nettoyées ; une chanson déjà présente garde les siennes si on n'en envoie aucune
@@ -254,7 +269,9 @@ export async function POST(req: NextRequest) {
     }
     if (!hasLyrics) { if (!existing) insertFields.paroles_updated_at = null }
     else if (!hadLyrics) insertFields.paroles_updated_at = new Date().toISOString()
-    const doUpsert = (f: any) => supabase.from('chansons').upsert(f, { onConflict: 'artiste,titre,album' }).select().single()
+    const doUpsert = (f: any) => existing
+      ? supabase.from('chansons').update(f).eq('id', existing.id).select().single()
+      : supabase.from('chansons').insert(f).select().single()
     let { data, error } = await doUpsert(insertFields)
     // Colonne « credits » pas encore créée dans Supabase : on enregistre quand même le reste
     if (error && 'credits' in insertFields && /credits/i.test(error.message)) {
