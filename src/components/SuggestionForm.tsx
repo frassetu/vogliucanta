@@ -1,5 +1,6 @@
 'use client'
 
+import { handlePasteClean } from '@/lib/pasteClean'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, MessageSquarePlus, Loader, CheckCircle, Paperclip, FileText, X } from 'lucide-react'
 import { Song } from '@/lib/supabase'
@@ -331,6 +332,7 @@ export default function SuggestionForm() {
           <div>
             <label className="text-text-muted text-xs mb-1.5 block">Paroddi {files.length === 0 ? '*' : ''}</label>
             <textarea
+              onPaste={handlePasteClean}
               value={form.paroles}
               maxLength={20000}
               onChange={e => update({ paroles: e.target.value })}

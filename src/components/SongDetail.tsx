@@ -1,5 +1,6 @@
 'use client'
 
+import { handlePasteClean } from '@/lib/pasteClean'
 import { useState, useEffect, useRef, Fragment, type ReactNode } from 'react'
 import { ChevronLeft, Heart, Music, Flag, Share2, Pencil, Trash2, Loader, Check, Pin } from 'lucide-react'
 import TopBar from './TopBar'
@@ -454,6 +455,7 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
                       <div>
                         <label className="text-text-muted text-xs mb-1 block">Paroddi</label>
                         <textarea
+                          onPaste={handlePasteClean}
                           value={reportForm.paroles}
                           onChange={e => { setReportForm(f => ({ ...f, paroles: e.target.value })); if (reportStatus === 'error') setReportStatus('idle') }}
                           rows={10}

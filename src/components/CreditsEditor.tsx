@@ -36,7 +36,7 @@ export default function CreditsEditor({ value, onChange, known, className = '' }
   return (
     <div className={`space-y-3 ${className}`}>
       <div>
-        <input value={text} onChange={e => setText(e.target.value)}
+        <input value={text} onChange={e => setText(e.target.value)} autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false}
           onKeyDown={e => {
             if (e.key !== 'Enter') return
             e.preventDefault()

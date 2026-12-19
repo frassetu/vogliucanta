@@ -1,5 +1,6 @@
 'use client'
 
+import { handlePasteClean } from '@/lib/pasteClean'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { Loader } from 'lucide-react'
 import SongFlags from './SongFlags'
@@ -119,11 +120,11 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
             Arrigistrà
           </button>
         </div>
-        <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 py-3">
+        <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 py-3 overflow-y-auto">
           {error && <p className="text-red-400 text-sm">{error}</p>}
           {writing && !form.instrumentale && (
             <button
-              onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
+              onClick={() => { setWriting(false); (document.activeElement as HTMLElement | null)?.blur() }}
               className="w-full text-left px-3 py-2 rounded-lg bg-card border border-border text-sm flex items-center justify-between gap-3">
               <span className="truncate text-text">{form.titre || 'Senza titulu'}<span className="text-muted"> · {form.artiste || 'Senza artistu'}</span></span>
               <span className="text-accent text-xs flex-shrink-0">Scambià i campi</span>
@@ -134,6 +135,8 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
               <label className="text-text-muted text-[11px] mb-0.5 block">Artistu *</label>
               <input value={form.artiste} onChange={e => { onChange({ artiste: e.target.value }); setFocus('artiste') }}
                 onFocus={() => setFocus('artiste')} onBlur={closeSoon}
+                // Pas de barre de prédictions iOS : elle masquait/gênait les suggestions d'artistes
+                autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false}
                 placeholder="Artistu" className={input} />
               {focus === 'artiste' && artistSug.length > 0 && (
                 <div className="absolute z-30 left-0 right-0 mt-1 bg-card border border-border rounded-xl overflow-hidden shadow-lg">
@@ -154,6 +157,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
               <label className="text-text-muted text-[11px] mb-0.5 block">Dischettu</label>
               <input value={form.album} onChange={e => { onChange({ album: e.target.value }); setFocus('album') }}
                 onFocus={() => setFocus('album')} onBlur={closeSoon}
+                autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false}
                 placeholder="Dischettu" className={input} />
               {focus === 'album' && albumSug.length > 0 && (
                 <div className="absolute z-30 left-0 w-[calc(100vw-2rem)] max-w-[calc(32rem-2rem)] mt-1 bg-card border border-border rounded-xl overflow-hidden shadow-lg">
@@ -211,9 +215,13 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                     autoCorrect={cur === 'paroles' ? 'off' : undefined}
                     spellCheck={cur === 'paroles' ? false : undefined}
                     value={cur === 'paroles' ? form.paroles : form.traduction}
-                    onChange={e => onChange(cur === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })}
-                    onFocus={() => setWriting(true)}
-                    onBlur={() => setWriting(false)}
+                    onChange={e => {
+                      onChange(cur === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })
+                      // Les champs du haut ne se replient qu'une fois le texte tapé ou collé : si la mise en page bougeait
+                      // dès le focus (ou au moindre blur), le menu « Coller » d'iPhone se refermait et le collage échouait.
+                      setWriting(true)
+                    }}
+                    onPaste={handlePasteClean}
                     placeholder={cur === 'paroles' ? 'Paroddi' : (form.paroles.trim() ? 'Mittiti a traduzzioni quì…' : 'Mittiti i paroddi prima')}
                     className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"
                   />

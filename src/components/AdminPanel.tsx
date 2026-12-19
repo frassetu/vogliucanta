@@ -1,5 +1,6 @@
 'use client'
 
+import { handlePasteClean } from '@/lib/pasteClean'
 import { useState, useEffect, useRef, useMemo, Fragment, useLayoutEffect } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info, ClipboardPaste } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
@@ -947,13 +948,14 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                 <input type="text" value={form.artiste}
                   onChange={(e) => { setForm((f) => ({ ...f, artiste: e.target.value })); searchArtists(e.target.value); setShowArtistSug(true) }}
                   onBlur={() => setTimeout(() => setShowArtistSug(false), 150)}
+                  autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false}
                   placeholder="Nomi di l'artistu"
                   className="w-full px-4 py-3 rounded-xl bg-card border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors" />
                 {showArtistSug && artistSuggestions.length > 0 && (
                   <div className="absolute z-20 w-full mt-1 bg-card border border-border rounded-xl overflow-hidden shadow-lg">
                     {artistSuggestions.map((a) => (
                       <button key={a} className="w-full text-left px-4 py-2.5 text-sm text-text hover:bg-border transition-colors"
-                        onMouseDown={() => { setForm((f) => ({ ...f, artiste: a })); setShowArtistSug(false); setArtistSuggestions([]) }}>{a}</button>
+                        onPointerDown={(e) => { e.preventDefault(); setForm((f) => ({ ...f, artiste: a })); setShowArtistSug(false); setArtistSuggestions([]) }}>{a}</button>
                     ))}
                   </div>
                 )}
@@ -971,13 +973,14 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                   <input type="text" value={form.album}
                     onChange={(e) => { setForm((f) => ({ ...f, album: e.target.value })); searchAlbums(e.target.value, form.artiste); setShowAlbumSug(true) }}
                     onBlur={() => { setTimeout(() => setShowAlbumSug(false), 150); autoFillFromAlbum() }}
+                    autoComplete="off" autoCorrect="off" autoCapitalize="words" spellCheck={false}
                     placeholder="Nomi di u dischettu"
                     className="w-full px-4 py-3 rounded-xl bg-card border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors" />
                   {showAlbumSug && albumSuggestions.length > 0 && (
                     <div className="absolute z-20 w-full mt-1 bg-card border border-border rounded-xl overflow-hidden shadow-lg">
                       {albumSuggestions.map((a) => (
                         <button key={`${a.artiste}||${a.album}`} className="w-full text-left px-4 py-2.5 hover:bg-border transition-colors"
-                          onMouseDown={() => selectAlbumSuggestion(a)}>
+                          onPointerDown={(e) => { e.preventDefault(); selectAlbumSuggestion(a) }}>
                           <span className="block text-sm text-text">{a.album}</span>
                           <span className="block text-xs text-muted">{a.artiste}{a.annee ? ` · ${a.annee}` : ''}</span>
                         </button>
@@ -1066,7 +1069,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                         <label className="text-text-muted text-xs">Paroles</label>
                         <RefrainButton textareaRef={paroleRef} value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
                       </div>
-                      <textarea ref={paroleRef} autoCorrect="off" spellCheck={false} value={form.paroles} onChange={(e) => setForm((f) => ({ ...f, paroles: e.target.value }))}
+                      <textarea ref={paroleRef} autoCorrect="off" spellCheck={false} onPaste={handlePasteClean} value={form.paroles} onChange={(e) => setForm((f) => ({ ...f, paroles: e.target.value }))}
                         placeholder="Mittiti i paroddi quì…" rows={10}
                         className="w-full px-4 py-3 rounded-xl bg-card border border-border text-text text-sm outline-none placeholder:text-muted focus:border-accent transition-colors resize-none" />
                     </div>
