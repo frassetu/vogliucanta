@@ -1,8 +1,18 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { DM_Sans } from 'next/font/google'
 import { SITE_URL } from '@/lib/site'
 import AnalyticsClient from '@/components/AnalyticsClient'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
+
+// Police embarquée dans l'appli au moment du build : plus aucune requête vers Google Fonts au lancement
+// (l'ancien @import bloquait l'affichage tant que le réseau ne répondait pas -> écran blanc en 3G faible).
+const dmSans = DM_Sans({
+  subsets: ['latin', 'latin-ext'],
+  weight: ['300', '400', '500'],
+  display: 'swap',
+  variable: '--font-dm-sans',
+})
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -50,7 +60,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="fr">
+    <html lang="fr" className={dmSans.variable}>
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black" />
