@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next'
 import { supabase } from '@/lib/supabase'
 import { songSlug } from '@/lib/slug'
 import { SITE_URL } from '@/lib/site'
+import { getArtistIndex } from '@/lib/artistes'
 
 // Plan du site : une ligne par chanson qui a des paroles. Calculé à chaque demande
 // (Google le lit rarement), donc toujours à jour quand tu ajoutes des chansons.
@@ -33,5 +34,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (data.length < pageSize) break
     from += pageSize
   }
+  // Une page par artiste : « Tutti i canzoni di … »
+  const artists = await getArtistIndex()
+  artists.forEach((_names, slug) => {
+    urls.push({ url: `${SITE_URL}/artistu/${slug}`, changeFrequency: 'weekly', priority: 0.7 })
+  })
   return urls
 }
