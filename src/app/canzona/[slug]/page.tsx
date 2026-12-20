@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import { supabase, Song } from '@/lib/supabase'
 import { songSlug, idFromSlug } from '@/lib/slug'
 import { SITE_URL } from '@/lib/site'
+import { artistSlug } from '@/lib/artistes'
 import TrackView from '@/components/TrackView'
 import { parseRefrain, sliceNodes } from '@/lib/lyrics'
 
@@ -140,6 +141,14 @@ export default async function SongPage({ params }: Params) {
             ))}
           </ul>
         </section>
+      )}
+
+      {hasLyrics(song) && artistSlug(song.artiste) && (
+        <p className="mt-8">
+          <a href={`/artistu/${artistSlug(song.artiste)}`} className="text-accent">
+            Tutti i canzoni di {song.artiste}
+          </a>
+        </p>
       )}
     </main>
   )
