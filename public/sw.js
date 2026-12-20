@@ -58,7 +58,7 @@ function withTimeout(promise, ms) {
 async function navigate(req, event) {
   const pages = await caches.open(PAGES)
   const key = new URL(req.url).pathname
-  const cached = (await pages.match(key)) || (await pages.match('/'))
+  const cached = await pages.match(key)
 
   const refresh = fetch(req).then(async res => {
     if (res.ok) {
@@ -79,7 +79,8 @@ async function navigate(req, event) {
   try {
     return await withTimeout(refresh, 15000)
   } catch (e) {
-    return Response.error()
+    // Hors ligne ou réseau trop lent : on retombe sur l'appli (écran d'accueil) plutôt que sur une page d'erreur
+    return (await pages.match('/')) || Response.error()
   }
 }
 
