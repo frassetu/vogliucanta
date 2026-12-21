@@ -323,6 +323,11 @@ export default function SongDetail({ song, isFavorite, onToggleFavorite, onBack,
               )}
               {currentSong.annee ? ` · ${currentSong.annee}` : ''}
             </p>
+            {(currentSong.view_count ?? 0) > 0 && (
+              <p className="text-text-muted text-xs">
+                {currentSong.view_count!.toLocaleString('fr-FR')} {currentSong.view_count === 1 ? 'visita' : 'visiti'}
+              </p>
+            )}
           </div>
           {currentSong.instrumentale && <InstrumentalMark className="w-5 h-5" />}
           {!currentSong.instrumentale && hasTranslation(currentSong) && <TranslationMark className="w-5 h-5" />}
