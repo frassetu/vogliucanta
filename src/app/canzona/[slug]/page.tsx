@@ -92,6 +92,7 @@ export default async function SongPage({ params }: Params) {
         {song.artiste}
         {song.album ? ` · ${song.album}` : ''}
         {song.annee ? ` · ${song.annee}` : ''}
+        {(song.view_count ?? 0) > 0 ? ` · ${song.view_count!.toLocaleString('fr-FR')} ${song.view_count === 1 ? 'visita' : 'visiti'}` : ''}
       </p>
 
       {hasTrad(song) ? (
