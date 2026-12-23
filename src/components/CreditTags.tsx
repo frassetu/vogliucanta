@@ -1,4 +1,4 @@
-import { Credit, CREDIT_ROLES } from '@/lib/credits'
+import { Credit, CREDIT_ROLES, sortCredits } from '@/lib/credits'
 
 // Bloc « Fonti » en bas de la page des paroles : un tag par personne, avec ses rôles (ou aucun).
 export default function CreditTags({ credits }: { credits: Credit[] }) {
@@ -7,7 +7,7 @@ export default function CreditTags({ credits }: { credits: Credit[] }) {
     <section className="mt-4 pt-5 border-t border-border" aria-label="Fonti">
       <p className="text-xs text-muted font-medium mb-3">Fonti</p>
       <div className="flex flex-wrap gap-2">
-        {credits.map(c => {
+        {sortCredits(credits).map(c => {
           const roles = CREDIT_ROLES.filter(r => c.roles.includes(r.id))
           return (
             <div key={c.nom} className="flex flex-col gap-0.5 px-3 py-2 rounded-2xl bg-card border border-border">
