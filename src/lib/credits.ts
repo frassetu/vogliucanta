@@ -34,12 +34,42 @@ export function cleanCredits(v: unknown): Credit[] {
   return out.slice(0, 30)
 }
 
+// Ordre d'affichage des personnes (de gauche à droite) :
+//   1. auteur / compositeur : auteur + compositeur d'abord, puis auteur, puis compositeur
+//   2. les personnes sans rôle précisé
+//   3. adaptation
+//   4. producteur
+//   5. traduction (donc le producteur est le dernier s'il n'y a pas de traduction, sinon il passe juste avant)
+// À égalité, l'ordre de saisie est conservé. Le tri se fait à l'affichage : les chansons déjà enregistrées
+// sont donc concernées sans rien modifier dans la base.
+const TAIL_ORDER: CreditRole[] = ['adaptateur', 'producteur', 'traducteur']
+
+export function sortCredits<T extends { roles: CreditRole[] }>(list: T[]): T[] {
+  const has = (c: T, r: CreditRole) => c.roles.includes(r)
+  const group = (c: T) => (has(c, 'auteur') || has(c, 'compositeur') ? 0 : c.roles.length === 0 ? 1 : 2)
+  // Compare deux listes de rangs ; longerFirst : à début identique, la liste la plus longue passe devant
+  const cmp = (a: number[], b: number[], longerFirst: boolean) => {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]
+    return longerFirst ? b.length - a.length : a.length - b.length
+  }
+  const rank = (c: T) => {
+    const g = group(c)
+    if (g === 0) return { g, r: CREDIT_ROLES.map((x, i) => (c.roles.includes(x.id) ? i : -1)).filter(i => i >= 0), longer: true }
+    if (g === 2) return { g, r: TAIL_ORDER.map((id, i) => (c.roles.includes(id) ? i : -1)).filter(i => i >= 0), longer: false }
+    return { g, r: [] as number[], longer: false }
+  }
+  return list
+    .map((c, i) => ({ c, i, k: rank(c) }))
+    .sort((x, y) => x.k.g - y.k.g || cmp(x.k.r, y.k.r, x.k.longer) || x.i - y.i)
+    .map(x => x.c)
+}
+
 export const roleLabels = (roles: CreditRole[]): string[] =>
   CREDIT_ROLES.filter(r => roles.includes(r.id)).map(r => r.label)
 
 // « Anna Santini (autori, cumpusitori); Petru Casanova » — pour l'export Excel
 export const formatCredits = (credits: unknown): string =>
-  cleanCredits(credits).map(c => (c.roles.length ? `${c.nom} (${roleLabels(c.roles).join(', ').toLowerCase()})` : c.nom)).join('; ')
+  sortCredits(cleanCredits(credits)).map(c => (c.roles.length ? `${c.nom} (${roleLabels(c.roles).join(', ').toLowerCase()})` : c.nom)).join('; ')
 
 // Noms déjà utilisés dans le catalogue (avec leur nombre de chansons), pour l'autocomplétion
 export function knownCreditNames(catalog: { credits?: Credit[] | null }[]): { nom: string; count: number; roles: CreditRole[] }[] {
