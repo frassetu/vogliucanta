@@ -121,11 +121,11 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
             Arrigistrà
           </button>
         </div>
-        <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 py-3 overflow-y-auto">
+        <div className="flex-1 min-h-0 flex flex-col gap-2 px-4 py-3">
           {error && <p className="text-red-400 text-sm">{error}</p>}
           {writing && !form.instrumentale && (
             <button
-              onClick={() => { setWriting(false); (document.activeElement as HTMLElement | null)?.blur() }}
+              onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
               className="w-full text-left px-3 py-2 rounded-lg bg-card border border-border text-sm flex items-center justify-between gap-3">
               <span className="truncate text-text">{form.titre || 'Senza titulu'}<span className="text-muted"> · {form.artiste || 'Senza artistu'}</span></span>
               <span className="text-accent text-xs flex-shrink-0">Scambià i campi</span>
@@ -203,7 +203,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                   {cur === 'paroles' && <RefrainButton textareaRef={taRef} value={form.paroles} onChange={paroles => onChange({ paroles })} />}
                   {cur !== 'fonti' && (
                     <PasteButton textareaRef={taRef} value={cur === 'paroles' ? form.paroles : form.traduction}
-                      onChange={v => { onChange(cur === 'paroles' ? { paroles: v } : { traduction: v }); setWriting(true) }} />
+                      onChange={v => onChange(cur === 'paroles' ? { paroles: v } : { traduction: v })} />
                   )}
                   {cur !== 'fonti' && (nbTrad > 0 || cur === 'traduction') && (
                     <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
@@ -220,12 +220,9 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                     autoCorrect={cur === 'paroles' ? 'off' : undefined}
                     spellCheck={cur === 'paroles' ? false : undefined}
                     value={cur === 'paroles' ? form.paroles : form.traduction}
-                    onChange={e => {
-                      onChange(cur === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })
-                      // Les champs du haut ne se replient qu'une fois le texte tapé ou collé : si la mise en page bougeait
-                      // dès le focus (ou au moindre blur), le menu « Coller » d'iPhone se refermait et le collage échouait.
-                      setWriting(true)
-                    }}
+                    onChange={e => onChange(cur === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })}
+                    onFocus={() => setWriting(true)}
+                    onBlur={() => setWriting(false)}
                     onPaste={handlePasteClean}
                     placeholder={cur === 'paroles' ? 'Paroddi' : (form.paroles.trim() ? 'Mittiti a traduzzioni quì…' : 'Mittiti i paroddi prima')}
                     className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"
