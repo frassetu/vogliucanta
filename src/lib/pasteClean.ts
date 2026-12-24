@@ -22,8 +22,11 @@ export function handlePasteClean(e: ClipboardEvent<HTMLTextAreaElement | HTMLInp
   if (cleaned === raw) return
   e.preventDefault()
   const el = e.currentTarget
-  // insertText déclenche l'événement « input » (donc le onChange de React) et garde l'historique d'annulation
-  if (document.execCommand && document.execCommand('insertText', false, cleaned)) return
+  // insertText déclenche l'événement « input » (donc le onChange de React) et garde l'historique d'annulation.
+  // On vérifie que le champ a vraiment changé : sur certains iPhone la commande répond « oui » sans rien insérer.
+  const before = el.value
+  try { document.execCommand && document.execCommand('insertText', false, cleaned) } catch { /* on passe au plan B */ }
+  if (el.value !== before) return
   const start = el.selectionStart ?? el.value.length
   const end = el.selectionEnd ?? start
   el.setRangeText(cleaned, start, end, 'end')
