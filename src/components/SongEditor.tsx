@@ -1,6 +1,7 @@
 'use client'
 
 import { handlePasteClean } from '@/lib/pasteClean'
+import PasteButton from './PasteButton'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { Loader } from 'lucide-react'
 import SongFlags from './SongFlags'
@@ -200,6 +201,10 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                     ))}
                   </div>
                   {cur === 'paroles' && <RefrainButton textareaRef={taRef} value={form.paroles} onChange={paroles => onChange({ paroles })} />}
+                  {cur !== 'fonti' && (
+                    <PasteButton textareaRef={taRef} value={cur === 'paroles' ? form.paroles : form.traduction}
+                      onChange={v => { onChange(cur === 'paroles' ? { paroles: v } : { traduction: v }); setWriting(true) }} />
+                  )}
                   {cur !== 'fonti' && (nbTrad > 0 || cur === 'traduction') && (
                     <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
                       Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}

@@ -1,6 +1,7 @@
 'use client'
 
 import { handlePasteClean } from '@/lib/pasteClean'
+import PasteButton from './PasteButton'
 import { useState, useEffect, useRef, useMemo, Fragment, useLayoutEffect } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info, ClipboardPaste } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
@@ -1067,7 +1068,10 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-text-muted text-xs">Paroles</label>
-                        <RefrainButton textareaRef={paroleRef} value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
+                        <div className="flex items-center gap-2 flex-wrap justify-end">
+                          <PasteButton textareaRef={paroleRef} value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
+                          <RefrainButton textareaRef={paroleRef} value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
+                        </div>
                       </div>
                       <textarea ref={paroleRef} autoCorrect="off" spellCheck={false} onPaste={handlePasteClean} value={form.paroles} onChange={(e) => setForm((f) => ({ ...f, paroles: e.target.value }))}
                         placeholder="Mittiti i paroddi quì…" rows={10}
