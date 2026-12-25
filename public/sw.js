@@ -55,17 +55,40 @@ function withTimeout(promise, ms) {
 // Ouverture de l'appli : si la page est déjà en cache, on l'affiche TOUT DE SUITE (même avec un réseau
 // très faible ou instable), puis on la met à jour en arrière-plan pour la prochaine ouverture.
 // Avant, on attendait le réseau jusqu'à 4 s avant de se rabattre sur le cache : d'où l'écran blanc en 3G faible.
+// « Empreinte » d'une page : la liste des fichiers de l'appli (JS, CSS…) qu'elle utilise.
+// Elle ne change que quand une nouvelle version du site est mise en ligne.
+function signature(html) {
+  const found = html.match(/_next\/static\/[^"'\s\\)<>?]+/g) || []
+  return [...new Set(found)].sort().join('|')
+}
+
+// Prévient les pages ouvertes qu'une nouvelle version est prête (elles se rechargent si c'est sans risque)
+async function notifyUpdate() {
+  const list = await self.clients.matchAll({ type: 'window' })
+  list.forEach(c => c.postMessage({ type: 'vc-update' }))
+}
+
+// Ouverture de l'appli : si la page est déjà en cache, on l'affiche TOUT DE SUITE (même avec un réseau
+// très faible ou instable), puis on la met à jour en arrière-plan. Si une nouvelle version du site est
+// détectée, la page ouverte est prévenue et se recharge toute seule (voir ServiceWorkerRegister).
 async function navigate(req, event) {
   const pages = await caches.open(PAGES)
   const key = new URL(req.url).pathname
   const cached = await pages.match(key)
+  const before = cached ? cached.clone() : null
 
   const refresh = fetch(req).then(async res => {
     if (res.ok) {
+      const html = await res.clone().text()
       await pages.put(key, res.clone())
       trim(PAGES, 40)
-      // Les fichiers de la nouvelle version sont mis de côté pour la prochaine ouverture
-      try { await precacheAssets(await res.clone().text()) } catch (e) {}
+      // Les fichiers de la nouvelle version sont mis de côté AVANT de prévenir la page
+      try { await precacheAssets(html) } catch (e) {}
+      if (before) {
+        try {
+          if (signature(await before.text()) !== signature(html)) await notifyUpdate()
+        } catch (e) {}
+      }
     }
     return res
   })
