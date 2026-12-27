@@ -99,7 +99,7 @@ export default async function SongPage({ params }: Params) {
         // Avec traduction : chaque ligne de paroles est suivie de sa traduction (même numéro de ligne), en bleu.
         <div className="lyrics-text mt-6">
           {(() => {
-            const { plain, ranges } = parseRefrain(song.paroles || '')
+            const { plain, ranges, italics } = parseRefrain(song.paroles || '')
             let offset = 0
             return plain.split('\n').map((line, i) => {
               const start = offset
@@ -107,7 +107,7 @@ export default async function SongPage({ params }: Params) {
               const t = ((song.traduction || '').split('\n')[i] || '').trim()
               return (
                 <div key={i}>
-                  <div>{line ? sliceNodes(plain, start, start + line.length, ranges, [], `l${i}`) : '\u00A0'}</div>
+                  <div>{line ? sliceNodes(plain, start, start + line.length, ranges, [], `l${i}`, italics) : '\u00A0'}</div>
                   {t && <div className="italic" style={{ color: '#1d9bf0', fontSize: '0.9em' }}>{t}</div>}
                 </div>
               )
@@ -117,8 +117,8 @@ export default async function SongPage({ params }: Params) {
       ) : hasLyrics(song) ? (
         <div className="lyrics-text mt-6">
           {(() => {
-            const { plain, ranges } = parseRefrain(song.paroles || '')
-            return sliceNodes(plain, 0, plain.length, ranges, [], 'p')
+            const { plain, ranges, italics } = parseRefrain(song.paroles || '')
+            return sliceNodes(plain, 0, plain.length, ranges, [], 'p', italics)
           })()}
         </div>
       ) : song.instrumentale ? (
