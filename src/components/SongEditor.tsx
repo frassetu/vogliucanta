@@ -178,39 +178,35 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
               <input value={form.numero} inputMode="numeric" onChange={e => onChange({ numero: e.target.value })} placeholder="1" className={`${input} !px-2`} />
             </div>
           </div>
-          <div className={writing && !form.instrumentale ? 'hidden' : ''}>
-            <SongFlags
-              instrumentale={form.instrumentale}
-              verifiee={form.verifiee}
-              onChange={(v) => onChange(v)}
-            />
-          </div>
           {(() => {
             // Une instrumentale n'a ni paroles ni traduction, mais peut avoir des fonti (compositeur…)
             const cur = form.instrumentale ? 'fonti' : tab
             const tabs = form.instrumentale ? (['fonti'] as const) : (['paroles', 'traduction', 'fonti'] as const)
             return (
               <>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex rounded-lg bg-card border border-border p-0.5">
+                <div className="flex items-center gap-2">
+                  <div className="flex rounded-lg bg-card border border-border p-0.5 min-w-0">
                     {tabs.map(t => (
                       <button key={t} type="button" onClick={() => { setWriting(false); setTab(t) }}
-                        className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${cur === t ? 'bg-accent text-white' : 'text-text-muted'}`}>
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${cur === t ? 'bg-accent text-white' : 'text-text-muted'}`}>
                         {t === 'paroles' ? 'Paroddi' : t === 'traduction' ? 'Traduzzioni' : `Fonti${form.credits.length ? ` · ${form.credits.length}` : ''}`}
                       </button>
                     ))}
                   </div>
-                  {cur !== 'fonti' && (
+                  <SongFlags compact instrumentale={form.instrumentale} verifiee={form.verifiee} onChange={(v) => onChange(v)} />
+                </div>
+                {cur !== 'fonti' && (
+                  <div className="flex items-center gap-2 flex-wrap">
                     <LyricsToolbar key={cur} textareaRef={taRef} formatting={cur === 'paroles'} busyRef={pasteBusy}
                       value={cur === 'paroles' ? form.paroles : form.traduction}
                       onChange={v => onChange(cur === 'paroles' ? { paroles: v } : { traduction: v })} />
-                  )}
-                  {cur !== 'fonti' && (nbTrad > 0 || cur === 'traduction') && (
-                    <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
-                      Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}
-                    </span>
-                  )}
-                </div>
+                    {(nbTrad > 0 || cur === 'traduction') && (
+                      <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
+                        Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}
+                      </span>
+                    )}
+                  </div>
+                )}
                 {cur === 'fonti' ? (
                   <CreditsEditor value={form.credits} onChange={credits => onChange({ credits })} known={knownNames} className="flex-1 min-h-0 overflow-y-auto pb-6" />
                 ) : (

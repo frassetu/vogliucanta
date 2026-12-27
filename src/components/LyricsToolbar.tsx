@@ -1,7 +1,7 @@
 'use client'
 
 import { MutableRefObject, RefObject, useEffect, useRef, useState } from 'react'
-import { Bold, ClipboardPaste, Italic, Undo2 } from 'lucide-react'
+import { Bold, ClipboardPaste, Italic, Redo2, Undo2 } from 'lucide-react'
 import { cleanPastedText } from '@/lib/pasteClean'
 import { toggleItalic, toggleRefrain } from '@/lib/lyrics'
 
@@ -17,18 +17,19 @@ type Props = {
 
 const BTN = 'flex items-center justify-center w-9 h-8 rounded-lg border border-border text-accent'
 
-// Barre d'outils de la zone de texte : annuler, coller, gras (Ripiddu), italique.
+// Barre d'outils de la zone de texte : annuler, répéter, coller, gras (Ripiddu), italique.
 export default function LyricsToolbar({ textareaRef, value, onChange, formatting = false, busyRef }: Props) {
   const [msg, setMsg] = useState('')
   const [, bump] = useState(0)
   const valueRef = useRef(value)
   valueRef.current = value
   // Historique pour « annuler » : un état est gardé à chaque pause de frappe, collage ou mise en forme
-  const hist = useRef({ stack: [] as string[], last: value, t: 0 })
+  const hist = useRef({ stack: [] as string[], redo: [] as string[], last: value, t: 0 })
 
   useEffect(() => {
     const h = hist.current
     if (value === h.last) return
+    if (h.redo.length) { h.redo = []; bump(n => n + 1) }
     const now = Date.now()
     if ((now - h.t > 800 || Math.abs(value.length - h.last.length) > 15) && h.stack[h.stack.length - 1] !== h.last) {
       h.stack.push(h.last)
@@ -59,10 +60,30 @@ export default function LyricsToolbar({ textareaRef, value, onChange, formatting
     while (p < prev.length && p < cur.length && prev[p] === cur[p]) p++
     let s = 0
     while (s < prev.length - p && s < cur.length - p && prev[prev.length - 1 - s] === cur[cur.length - 1 - s]) s++
+    h.redo.push(cur)
     h.last = prev
     h.t = 0
     onChange(prev)
     restoreSelection(prev.length - s, prev.length - s)
+    bump(n => n + 1)
+  }
+
+  // Répéter (ctrl+y) : rétablit ce que « annuler » vient d'enlever
+  const redo = () => {
+    const h = hist.current
+    const cur = valueRef.current
+    let next = h.redo.pop()
+    while (next !== undefined && next === cur) next = h.redo.pop()
+    if (next === undefined) { bump(n => n + 1); return }
+    let p = 0
+    while (p < next.length && p < cur.length && next[p] === cur[p]) p++
+    let s = 0
+    while (s < next.length - p && s < cur.length - p && next[next.length - 1 - s] === cur[cur.length - 1 - s]) s++
+    h.stack.push(cur)
+    h.last = next
+    h.t = 0
+    onChange(next)
+    restoreSelection(next.length - s, next.length - s)
     bump(n => n + 1)
   }
 
@@ -101,6 +122,7 @@ export default function LyricsToolbar({ textareaRef, value, onChange, formatting
   }
 
   const canUndo = hist.current.stack.length > 0
+  const canRedo = hist.current.redo.length > 0
   const keep = (e: React.MouseEvent) => e.preventDefault() // garde le clavier ouvert et la sélection
 
   return (
@@ -109,6 +131,11 @@ export default function LyricsToolbar({ textareaRef, value, onChange, formatting
         aria-label="Annulà" title="Annulà (ctrl+z)"
         className={`${BTN} ${canUndo ? '' : 'opacity-40'}`}>
         <Undo2 className="w-4 h-4" />
+      </button>
+      <button type="button" onMouseDown={keep} onClick={redo} disabled={!canRedo}
+        aria-label="Rifà" title="Rifà (ctrl+y)"
+        className={`${BTN} ${canRedo ? '' : 'opacity-40'}`}>
+        <Redo2 className="w-4 h-4" />
       </button>
       <button type="button" onMouseDown={keep} onClick={paste}
         aria-label="Incollà" title="Incollà"
