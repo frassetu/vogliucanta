@@ -64,7 +64,7 @@ function songToForm(song: Song): SongForm {
 // recherche — jamais pour un match titre/artiste/album).
 function renderParoles(text: string, highlightQuery?: string, translation?: string | null) {
   // Les refrains ({{…}}) sont lus d'abord : tout le reste (surlignage, lignes) travaille sur le texte sans marques.
-  const { plain, ranges: refrains } = parseRefrain(text)
+  const { plain, ranges: refrains, italics } = parseRefrain(text)
   const highlights = highlightQuery ? findHighlightRanges(plain, highlightQuery) : []
   // Avec traduction : chaque ligne de paroles est suivie de sa traduction (même numéro de ligne), en bleu.
   const tLines = translation && translation.trim() ? translation.split('\n') : null
@@ -75,7 +75,7 @@ function renderParoles(text: string, highlightQuery?: string, translation?: stri
     const lineStart = offset
     const lineEnd = offset + line.length
     offset = lineEnd + 1
-    out.push(...sliceNodes(plain, lineStart, lineEnd, refrains, highlights, `l${i}`))
+    out.push(...sliceNodes(plain, lineStart, lineEnd, refrains, highlights, `l${i}`, italics))
     const t = tLines ? (tLines[i] || '').trim() : ''
     if (t) {
       out.push(<span key={`t${i}`} className="block italic" style={{ color: '#1d9bf0', fontSize: '0.9em', lineHeight: 1.45 }}>{t}</span>)

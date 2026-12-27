@@ -1,13 +1,12 @@
 'use client'
 
 import { handlePasteClean } from '@/lib/pasteClean'
-import PasteButton from './PasteButton'
+import LyricsToolbar from './LyricsToolbar'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { Loader } from 'lucide-react'
 import SongFlags from './SongFlags'
 import { normalize } from '@/lib/format'
 import CreditsEditor from './CreditsEditor'
-import RefrainButton from './RefrainButton'
 import { Credit, knownCreditNames } from '@/lib/credits'
 
 export interface EditorForm {
@@ -66,6 +65,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
   }, [])
 
   const taRef = useRef<HTMLTextAreaElement>(null)
+  const pasteBusy = useRef(false) // vrai pendant que iPhone demande l'autorisation de coller
   const knownNames = useMemo(() => knownCreditNames(catalog), [catalog])
 
   const closeSoon = () => setTimeout(() => setFocus(null), 150)
@@ -200,9 +200,9 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                       </button>
                     ))}
                   </div>
-                  {cur === 'paroles' && <RefrainButton textareaRef={taRef} value={form.paroles} onChange={paroles => onChange({ paroles })} />}
                   {cur !== 'fonti' && (
-                    <PasteButton textareaRef={taRef} value={cur === 'paroles' ? form.paroles : form.traduction}
+                    <LyricsToolbar key={cur} textareaRef={taRef} formatting={cur === 'paroles'} busyRef={pasteBusy}
+                      value={cur === 'paroles' ? form.paroles : form.traduction}
                       onChange={v => onChange(cur === 'paroles' ? { paroles: v } : { traduction: v })} />
                   )}
                   {cur !== 'fonti' && (nbTrad > 0 || cur === 'traduction') && (
@@ -222,7 +222,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                     value={cur === 'paroles' ? form.paroles : form.traduction}
                     onChange={e => onChange(cur === 'paroles' ? { paroles: e.target.value } : { traduction: e.target.value })}
                     onFocus={() => setWriting(true)}
-                    onBlur={() => setWriting(false)}
+                    onBlur={() => { if (!pasteBusy.current) setWriting(false) }}
                     onPaste={handlePasteClean}
                     placeholder={cur === 'paroles' ? 'Paroddi' : (form.paroles.trim() ? 'Mittiti a traduzzioni quì…' : 'Mittiti i paroddi prima')}
                     className="flex-1 min-h-[6rem] w-full px-3 pt-2 pb-10 rounded-lg bg-card border border-border text-text text-base leading-relaxed outline-none placeholder:text-muted focus:border-accent resize-none overflow-y-auto overscroll-contain"

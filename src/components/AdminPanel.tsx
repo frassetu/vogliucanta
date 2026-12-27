@@ -1,7 +1,7 @@
 'use client'
 
 import { handlePasteClean } from '@/lib/pasteClean'
-import PasteButton from './PasteButton'
+import LyricsToolbar from './LyricsToolbar'
 import { useState, useEffect, useRef, useMemo, Fragment, useLayoutEffect } from 'react'
 import { Plus, Pencil, Trash2, Upload, Search, ChevronLeft, Eye, EyeOff, LogOut, CheckCircle, AlertCircle, Loader, X, Download, Music2, Menu, BarChart3, Info, ClipboardPaste } from 'lucide-react'
 import { supabase, Song } from '@/lib/supabase'
@@ -15,7 +15,6 @@ import SongFlags from './SongFlags'
 import SongEditor from './SongEditor'
 import AnalyticsOptOut from './AnalyticsOptOut'
 import TracklistPaste from './TracklistPaste'
-import RefrainButton from './RefrainButton'
 import CreditsMark from './CreditsMark'
 import MissingMark from './MissingMark'
 import CreditsEditor from './CreditsEditor'
@@ -1069,8 +1068,7 @@ export default function AdminPanel({ isAdmin, onLogin, onLogout, onClose, refres
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-text-muted text-xs">Paroles</label>
                         <div className="flex items-center gap-2 flex-wrap justify-end">
-                          <PasteButton textareaRef={paroleRef} value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
-                          <RefrainButton textareaRef={paroleRef} value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
+                          <LyricsToolbar textareaRef={paroleRef} formatting value={form.paroles} onChange={(paroles) => setForm((f) => ({ ...f, paroles }))} />
                         </div>
                       </div>
                       <textarea ref={paroleRef} autoCorrect="off" spellCheck={false} onPaste={handlePasteClean} value={form.paroles} onChange={(e) => setForm((f) => ({ ...f, paroles: e.target.value }))}
