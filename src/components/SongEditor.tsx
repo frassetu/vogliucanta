@@ -125,7 +125,7 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
           {error && <p className="text-red-400 text-sm">{error}</p>}
           {writing && !form.instrumentale && (
             <button
-              onClick={() => (document.activeElement as HTMLElement | null)?.blur()}
+              onClick={() => { setWriting(false); (document.activeElement as HTMLElement | null)?.blur() }}
               className="w-full text-left px-3 py-2 rounded-lg bg-card border border-border text-sm flex items-center justify-between gap-3">
               <span className="truncate text-text">{form.titre || 'Senza titulu'}<span className="text-muted"> · {form.artiste || 'Senza artistu'}</span></span>
               <span className="text-accent text-xs flex-shrink-0">Scambià i campi</span>
@@ -187,7 +187,10 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                 <div className="flex items-center gap-2">
                   <div className="flex rounded-lg bg-card border border-border p-0.5 min-w-0">
                     {tabs.map(t => (
-                      <button key={t} type="button" onClick={() => { setWriting(false); setTab(t) }}
+                      <button key={t} type="button"
+                        // Le clic ne retire pas le focus du champ de texte : rien ne se déplie ni ne bouge, un seul appui suffit
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => setTab(t)}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${cur === t ? 'bg-accent text-white' : 'text-text-muted'}`}>
                         {t === 'paroles' ? 'Paroddi' : t === 'traduction' ? 'Traduzzioni' : `Fonti${form.credits.length ? ` · ${form.credits.length}` : ''}`}
                       </button>
