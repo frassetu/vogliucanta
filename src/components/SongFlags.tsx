@@ -20,13 +20,13 @@ export default function SongFlags({ instrumentale, verifiee, onChange, compact =
     const off = 'border-border bg-card opacity-60'
     return (
       <>
-        <button type="button" role="switch" aria-checked={instrumentale} aria-label="Instrumentali" title="Instrumentali"
+        <button type="button" role="switch" onMouseDown={(e) => e.preventDefault()} aria-checked={instrumentale} aria-label="Instrumentali" title="Instrumentali"
           onClick={() => onChange({ instrumentale: !instrumentale, verifiee: !instrumentale ? false : verifiee })}
           className={`${base} ${instrumentale ? on : off}`}>
           <InstrumentalMark className="w-4 h-4" />
         </button>
         {!instrumentale && (
-          <button type="button" role="switch" aria-checked={verifiee} aria-label="Verificata" title="Verificata"
+          <button type="button" role="switch" onMouseDown={(e) => e.preventDefault()} aria-checked={verifiee} aria-label="Verificata" title="Verificata"
             onClick={() => onChange({ instrumentale, verifiee: !verifiee })}
             className={`${base} ${verifiee ? on : off}`}>
             <VerifiedBadge className="w-4 h-4" />
