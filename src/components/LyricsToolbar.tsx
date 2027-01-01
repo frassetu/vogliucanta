@@ -90,7 +90,15 @@ export default function LyricsToolbar({ textareaRef, value, onChange, formatting
   const format = (fn: typeof toggleRefrain) => () => {
     const ta = textareaRef.current
     if (!ta) return
-    const res = fn(valueRef.current, ta.selectionStart, ta.selectionEnd)
+    // On travaille sur le texte TEL QUE LE CHAMP L'AFFICHE : c'est à lui que se rapportent les positions de la
+    // sélection (le champ compte un retour à la ligne « Windows » \r\n pour un seul caractère, pas l'appli).
+    const text = ta.value
+    let start = ta.selectionStart
+    let end = ta.selectionEnd
+    // Les accolades se posent contre le texte : espaces et retours à la ligne en bord de sélection sont laissés dehors
+    while (start < end && /\s/.test(text[start])) start++
+    while (end > start && /\s/.test(text[end - 1])) end--
+    const res = fn(text, start, end)
     if (!res) return
     hist.current.t = 0
     onChange(res.text)
