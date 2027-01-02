@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { ClipboardPaste } from 'lucide-react'
-import { handlePasteClean, cleanPastedText } from '@/lib/pasteClean'
+import { handlePasteClean, readClipboardText } from '@/lib/pasteClean'
 import { parseTracklist, TrackRow } from '@/lib/tracklist'
 
 // Zone « coller une tracklist » : remplit d'un coup les lignes Nº / Titulu du formulaire d'ajout.
@@ -22,8 +22,8 @@ export default function TracklistPaste({ open, onClose, onApply }: { open: boole
   // Si l'accès est refusé, on met simplement le curseur dans la zone pour coller à la main.
   const pasteFromClipboard = async () => {
     try {
-      const t = await navigator.clipboard.readText()
-      if (t) { setText(cleanPastedText(t)); return }
+      const t = await readClipboardText()
+      if (t) { setText(t); return }
     } catch { /* refusé ou indisponible */ }
     taRef.current?.focus()
   }

@@ -44,7 +44,6 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
   const countLines = (t: string) => (t.trim() ? t.trim().split('\n').length : 0)
   const nbParoles = countLines(form.paroles)
   const nbTrad = countLines(form.traduction)
-  const mismatch = nbTrad > 0 && nbTrad !== nbParoles
   // Zone réellement visible (au-dessus du clavier). Sur iPhone, le clavier ne réduit pas la page :
   // on cale donc l'éditeur sur le « visual viewport » pour que le texte ne passe jamais derrière.
   const [vp, setVp] = useState<{ h: number; top: number } | null>(null)
@@ -204,8 +203,12 @@ export default function SongEditor({ form, onChange, onCancel, onSave, saving, e
                       value={cur === 'paroles' ? form.paroles : form.traduction}
                       onChange={v => onChange(cur === 'paroles' ? { paroles: v } : { traduction: v })} />
                     {(nbTrad > 0 || cur === 'traduction') && (
-                      <span className={`text-[11px] ${mismatch ? 'text-orange-400' : 'text-muted'}`}>
-                        Paroddi : {nbParoles} linii · Traduzzioni : {nbTrad} linii{mismatch ? ' · I linii ùn currispondenu micca' : ''}
+                      // Uniquement les deux nombres de lignes, toujours au même endroit : paroles en orange, traduction en bleu
+                      <span className="ml-auto flex-shrink-0 whitespace-nowrap tabular-nums text-xs font-semibold"
+                        aria-label={`${nbParoles} linii di paroddi, ${nbTrad} linii di traduzzioni`}>
+                        <span className="text-accent">{nbParoles}</span>
+                        <span className="text-text-muted font-normal"> · </span>
+                        <span style={{ color: '#1d9bf0' }}>{nbTrad}</span>
                       </span>
                     )}
                   </div>

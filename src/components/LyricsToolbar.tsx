@@ -2,7 +2,7 @@
 
 import { MutableRefObject, RefObject, useEffect, useRef, useState } from 'react'
 import { Bold, ClipboardPaste, Italic, Redo2, Undo2 } from 'lucide-react'
-import { cleanPastedText } from '@/lib/pasteClean'
+import { readClipboardText } from '@/lib/pasteClean'
 import { toggleItalic, toggleRefrain } from '@/lib/lyrics'
 
 type Props = {
@@ -110,9 +110,8 @@ export default function LyricsToolbar({ textareaRef, value, onChange, formatting
     if (busyRef) busyRef.current = true
     hist.current.t = 0
     try {
-      const raw = await navigator.clipboard.readText()
-      if (!raw) { setMsg('Le presse-papiers est vide.'); return }
-      const text = cleanPastedText(raw)
+      const text = await readClipboardText()
+      if (!text) { setMsg('Le presse-papiers est vide.'); return }
       const cur = valueRef.current
       const start = ta?.selectionStart ?? cur.length
       const end = ta?.selectionEnd ?? start
